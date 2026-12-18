@@ -21,6 +21,19 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# 암호화 DB: SQLCipher 4를 OpenSSL과 함께 빌드해 PC에 따로 설치할 것이 없게 한다 (Tech Spec C, T2)
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
+zeroize = "1"
+getrandom = "0.4"
+thiserror = "2"
+hex = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+# DPAPI(CryptProtectData)로 DB 키를 현재 Windows 사용자에 묶는다 (Tech Spec T3)
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
