@@ -1,81 +1,65 @@
-import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { useCallback, useEffect, useState } from "react";
+import { api, type AppStatus } from "./api";
+import { Toast } from "./components/Toast";
+import { Import } from "./screens/Import";
+import { OpenErrorScreen } from "./screens/OpenErrorScreen";
+import { RecordPlaceholder } from "./screens/RecordPlaceholder";
+import { Setup } from "./screens/Setup";
 
-type OpenError =
-  | "DB_OTHER_ACCOUNT"
-  | "KEY_MISSING"
-  | "DB_MISSING"
-  | "DB_UNREADABLE"
-  | "DB_NEWER_VERSION"
-  | "STORAGE"
-  | "UNSUPPORTED";
-
-type AppStatus = {
-  version: string;
-  initialized: boolean;
-  storage_ready: boolean;
-  open_error: OpenError | null;
-};
-
-// 오류 코드별 화면 문구 (Tech Spec E). 파일 경로·키는 보여주지 않는다.
-const OPEN_ERROR_TEXT: Record<OpenError, string> = {
-  DB_OTHER_ACCOUNT:
-    "이 Windows 계정에서 만든 기록이 아니라 열 수 없습니다. 기록을 만든 계정으로 로그인해 주세요.",
-  KEY_MISSING: "기록을 여는 열쇠 파일이 없어 열 수 없습니다. 기록은 지우지 않았습니다.",
-  DB_MISSING: "기록 파일이 없어 열 수 없습니다. 새로 만들지 않고 멈췄습니다.",
-  DB_UNREADABLE: "기록 파일이 손상됐거나 열쇠가 맞지 않아 열 수 없습니다.",
-  DB_NEWER_VERSION:
-    "더 새 버전의 보듬일지로 만든 기록이라 열 수 없습니다. 최신 버전을 설치해 주세요.",
-  STORAGE: "기록을 저장할 폴더에 쓰지 못했습니다. 디스크 공간을 확인해 주세요.",
-  UNSUPPORTED: "이 운영체제에서는 기록을 보호할 수 없습니다. Windows에서 실행해 주세요.",
-};
+type Screen = "loading" | "setup" | "import" | "record";
 
 function App() {
   const [status, setStatus] = useState<AppStatus | null>(null);
+  const [screen, setScreen] = useState<Screen>("loading");
   const [failed, setFailed] = useState(false);
+  const [toast, setToast] = useState<{ title: string; detail?: string } | null>(null);
 
-  useEffect(() => {
-    invoke<AppStatus>("app_status")
-      .then(setStatus)
-      .catch(() => setFailed(true));
+  const refresh = useCallback(async () => {
+    const s = await api.appStatus();
+    setStatus(s);
+    return s;
   }, []);
 
+  useEffect(() => {
+    refresh()
+      .then((s) => setScreen(s.initialized ? "record" : "setup"))
+      .catch(() => setFailed(true));
+  }, [refresh]);
+
+  const closeToast = useCallback(() => setToast(null), []);
+
+  if (failed) {
+    return <p className="alert" role="alert" style={{ margin: 24 }}>앱 내부 명령에 연결하지 못했습니다. 앱을 다시 실행해 주세요.</p>;
+  }
+  if (!status || screen === "loading") return null;
+  if (status.open_error) return <OpenErrorScreen error={status.open_error} version={status.version} />;
+
   return (
-    <main className="shell">
-      <section className="card" aria-labelledby="title">
-        <div className="brand">
-          <div className="logo" aria-hidden="true">보</div>
-          <div>
-            <h1 id="title">보듬일지</h1>
-            <p className="muted">보건교사 상담일지 · 시제품</p>
-          </div>
-        </div>
-        <p>
-          설치·암호화 저장 확인용 첫 화면입니다. 다음 단계에서 상담 기록 화면이
-          들어옵니다.
-        </p>
-        <dl className="facts">
-          <div>
-            <dt>버전</dt>
-            <dd>{status ? status.version : failed ? "확인 실패" : "확인 중"}</dd>
-          </div>
-          <div>
-            <dt>내부 명령 연결</dt>
-            <dd>{status ? "정상" : failed ? "실패" : "확인 중"}</dd>
-          </div>
-          <div>
-            <dt>암호화 저장소</dt>
-            <dd>{status ? (status.storage_ready ? "정상" : "열지 못함") : "확인 중"}</dd>
-          </div>
-        </dl>
-        {status?.open_error && (
-          <p className="alert" role="alert">
-            {OPEN_ERROR_TEXT[status.open_error]}
-          </p>
-        )}
-      </section>
-    </main>
+    <>
+      {screen === "setup" && (
+        <Setup
+          onDone={() => {
+            void refresh();
+            setScreen("import");
+          }}
+        />
+      )}
+      {screen === "import" && (
+        <Import
+          onRegistered={(n) => {
+            void refresh();
+            setToast({ title: `학생 ${n}명을 등록했습니다.`, detail: "이제 첫 상담을 기록해 보세요." });
+            setScreen("record");
+          }}
+          onSkip={() => setScreen("record")}
+          onClose={() => setScreen("record")}
+        />
+      )}
+      {screen === "record" && (
+        <RecordPlaceholder schoolName={status.school_name} onImport={() => setScreen("import")} />
+      )}
+      {toast && <Toast title={toast.title} detail={toast.detail} onDone={closeToast} />}
+    </>
   );
 }
 

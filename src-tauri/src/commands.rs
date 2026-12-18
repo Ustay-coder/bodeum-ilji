@@ -1,0 +1,110 @@
+//! 화면이 부르는 내부 명령 (Tech Spec G). 모든 명령은 Result<T, AppError>를 돌려준다.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use rusqlite::Connection;
+use serde::Serialize;
+use tauri::State;
+
+use crate::app_error::{AppError, AppResult};
+use crate::roster_import::{self, CommitResult, Mapping, Opened, Session};
+use crate::students::{self, Status, Student, StudentInput};
+use crate::AppDb;
+
+/// 열어 둔 명부 엑셀 (② 열 맞추기 ~ ③ 등록 사이)
+#[derive(Default)]
+pub struct ImportState(pub Mutex<Option<Session>>);
+
+fn with_db<T>(db: &AppDb, f: impl FnOnce(&mut Connection) -> AppResult<T>) -> AppResult<T> {
+    let mut guard = db.conn.lock().map_err(|_| AppError::Storage)?;
+    let conn = guard.as_mut().ok_or(AppError::NotReady)?;
+    f(conn)
+}
+
+// ---- 최초 설정 (UI-01) ----
+
+#[tauri::command]
+pub fn setup_init(db: State<'_, AppDb>, school_name: String) -> AppResult<()> {
+    with_db(&db, |c| students::set_school_name(c, &school_name))
+}
+
+// ---- 명부 가져오기 (UI-07 ①②③) ----
+
+#[tauri::command]
+pub fn import_open(imp: State<'_, ImportState>, path: String) -> AppResult<Opened> {
+    let path = PathBuf::from(path);
+    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    if !matches!(ext.as_deref(), Some("xlsx" | "xls" | "xlsm")) {
+        return Err(AppError::FileUnreadable);
+    }
+    let sheet = roster_import::read_file(&path)?;
+    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("명부").to_string();
+    let (opened, session) = roster_import::open(sheet, file_name);
+    *imp.0.lock().map_err(|_| AppError::Storage)? = Some(session);
+    Ok(opened)
+}
+
+#[derive(Serialize)]
+pub struct Preview {
+    pub will_register: usize,
+}
+
+#[tauri::command]
+pub fn import_preview(imp: State<'_, ImportState>, mapping: Mapping, school_year: i64) -> AppResult<Preview> {
+    let guard = imp.0.lock().map_err(|_| AppError::Storage)?;
+    let session = guard.as_ref().ok_or(AppError::NoImport)?;
+    let list = roster_import::students(session, &mapping, school_year)?;
+    Ok(Preview { will_register: list.len() })
+}
+
+#[tauri::command]
+pub fn import_commit(
+    db: State<'_, AppDb>,
+    imp: State<'_, ImportState>,
+    mapping: Mapping,
+    school_year: i64,
+) -> AppResult<CommitResult> {
+    let mut guard = imp.0.lock().map_err(|_| AppError::Storage)?;
+    let session = guard.as_ref().ok_or(AppError::NoImport)?;
+    let list = roster_import::students(session, &mapping, school_year)?;
+    if list.is_empty() {
+        return Err(AppError::Validation { field: "rows" });
+    }
+    let result = with_db(&db, |c| roster_import::commit(c, &list))?;
+    *guard = None;
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn import_cancel(imp: State<'_, ImportState>) -> AppResult<()> {
+    *imp.0.lock().map_err(|_| AppError::Storage)? = None;
+    Ok(())
+}
+
+// ---- 학생 (UI-04 ① 바로 추가, UI-07 명부) ----
+
+#[tauri::command]
+pub fn student_create(db: State<'_, AppDb>, input: StudentInput) -> AppResult<Student> {
+    with_db(&db, |c| students::create(c, &input))
+}
+
+#[tauri::command]
+pub fn student_list(db: State<'_, AppDb>, school_year: i64, include_inactive: bool) -> AppResult<Vec<Student>> {
+    with_db(&db, |c| students::list(c, school_year, include_inactive))
+}
+
+#[tauri::command]
+pub fn student_update(db: State<'_, AppDb>, id: i64, input: StudentInput) -> AppResult<Student> {
+    with_db(&db, |c| students::update(c, id, &input))
+}
+
+#[tauri::command]
+pub fn student_set_status(db: State<'_, AppDb>, id: i64, status: Status) -> AppResult<Student> {
+    with_db(&db, |c| students::set_status(c, id, status))
+}
+
+/// 명부에 학생이 한 명이라도 있는지 (처음 화면 흐름 결정용)
+pub fn has_students(conn: &Connection) -> bool {
+    conn.query_row("SELECT EXISTS (SELECT 1 FROM student)", [], |r| r.get(0)).unwrap_or(false)
+}
