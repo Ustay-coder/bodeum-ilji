@@ -7,6 +7,7 @@ type OpenError =
   | "KEY_MISSING"
   | "DB_MISSING"
   | "DB_UNREADABLE"
+  | "DB_NEWER_VERSION"
   | "STORAGE"
   | "UNSUPPORTED";
 
@@ -24,6 +25,8 @@ const OPEN_ERROR_TEXT: Record<OpenError, string> = {
   KEY_MISSING: "기록을 여는 열쇠 파일이 없어 열 수 없습니다. 기록은 지우지 않았습니다.",
   DB_MISSING: "기록 파일이 없어 열 수 없습니다. 새로 만들지 않고 멈췄습니다.",
   DB_UNREADABLE: "기록 파일이 손상됐거나 열쇠가 맞지 않아 열 수 없습니다.",
+  DB_NEWER_VERSION:
+    "더 새 버전의 보듬일지로 만든 기록이라 열 수 없습니다. 최신 버전을 설치해 주세요.",
   STORAGE: "기록을 저장할 폴더에 쓰지 못했습니다. 디스크 공간을 확인해 주세요.",
   UNSUPPORTED: "이 운영체제에서는 기록을 보호할 수 없습니다. Windows에서 실행해 주세요.",
 };

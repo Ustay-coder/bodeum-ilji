@@ -14,17 +14,11 @@ use rusqlite::Connection;
 
 use crate::db::open_encrypted;
 use crate::error::OpenError;
+use crate::schema::migrate;
 use crate::secure::{generate_key, KeyWrap, KEY_LEN};
 
 pub const DB_FILE: &str = "counseling.db";
 pub const KEY_FILE: &str = "db.key";
-
-/// S2 시점의 최소 스키마. 새 DB가 실제로 디스크에 암호화되어 쓰이게 한다.
-/// 본 스키마와 버전 관리는 S3에서 이어 붙인다 (T16).
-const BOOTSTRAP_SQL: &str = "CREATE TABLE IF NOT EXISTS app_setting (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);";
 
 pub struct Paths {
     pub db: PathBuf,
@@ -53,7 +47,9 @@ fn open_existing(p: &Paths, wrap: &dyn KeyWrap) -> Result<Connection, OpenError>
     let blob = fs::read(&p.key).map_err(|_| OpenError::Storage)?;
     let raw = wrap.unwrap(&blob)?;
     let key: &[u8; KEY_LEN] = raw.as_slice().try_into().map_err(|_| OpenError::DbUnreadable)?;
-    open_encrypted(&p.db, key, false)
+    let mut conn = open_encrypted(&p.db, key, false)?;
+    migrate(&mut conn)?;
+    Ok(conn)
 }
 
 fn create(dir: &Path, p: &Paths, wrap: &dyn KeyWrap) -> Result<Connection, OpenError> {
@@ -66,8 +62,8 @@ fn create(dir: &Path, p: &Paths, wrap: &dyn KeyWrap) -> Result<Connection, OpenE
     let tmp = dir.join(format!("{KEY_FILE}.tmp"));
     let result = (|| {
         write_synced(&tmp, &blob)?;
-        let conn = open_encrypted(&p.db, &key, true)?;
-        conn.execute_batch(BOOTSTRAP_SQL).map_err(|_| OpenError::Storage)?;
+        let mut conn = open_encrypted(&p.db, &key, true)?;
+        migrate(&mut conn)?;
         fs::rename(&tmp, &p.key).map_err(|_| OpenError::Storage)?;
         Ok(conn)
     })();
@@ -162,6 +158,7 @@ mod tests {
             .query_row("SELECT value FROM app_setting WHERE key = 'marker'", [], |r| r.get(0))
             .unwrap();
         assert_eq!(v, MARKER);
+        assert_eq!(crate::schema::user_version(&conn).unwrap(), crate::schema::LATEST_VERSION);
     }
 
     #[test]

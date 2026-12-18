@@ -20,6 +20,9 @@ pub enum OpenError {
     /// 키가 맞지 않거나 파일이 손상됨
     #[error("기록 파일을 열 수 없음")]
     DbUnreadable,
+    /// 이 앱보다 새 버전 앱이 만든 DB. 건드리지 않고 멈춘다 (T16)
+    #[error("더 새 버전의 기록")]
+    DbNewerVersion,
     /// 디스크·폴더에 쓰거나 읽지 못함
     #[error("저장 공간 오류")]
     Storage,

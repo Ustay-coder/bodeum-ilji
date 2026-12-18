@@ -1,0 +1,303 @@
+//! DB 스키마와 마이그레이션 (Tech Spec F, T16).
+//!
+//! 스키마 버전은 `PRAGMA user_version`으로 관리한다. 앱 시작 때 지금 버전 다음부터
+//! 순서대로 한 트랜잭션 안에서 올린다. 앱보다 새 버전의 DB는 건드리지 않고 멈춘다.
+
+use rusqlite::{Connection, TransactionBehavior};
+
+use crate::error::OpenError;
+
+/// 상담 분류 기본 목록 (PRD FR-C03)
+pub const DEFAULT_CATEGORIES: [&str; 7] = [
+    "신체 증상",
+    "정신건강·정서",
+    "성",
+    "생활습관·비만",
+    "흡연·음주",
+    "감염병",
+    "기타",
+];
+
+/// 조치 기본 목록 (PRD FR-C04)
+pub const DEFAULT_ACTIONS: [&str; 8] = [
+    "교실 복귀",
+    "보건실 안정",
+    "조퇴·귀가",
+    "병원 의뢰",
+    "담임 연락",
+    "보호자 연락",
+    "상담실·Wee클래스 연계",
+    "기타",
+];
+
+/// v1: 시제품 전체 스키마. S2에서 만든 app_setting이 이미 있을 수 있어 IF NOT EXISTS를 쓴다.
+const V1: &str = r#"
+CREATE TABLE IF NOT EXISTS app_setting (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS student (
+  id INTEGER PRIMARY KEY,
+  school_year INTEGER NOT NULL CHECK (school_year BETWEEN 2000 AND 2100),
+  grade INTEGER NOT NULL CHECK (grade BETWEEN 1 AND 6),
+  class_no INTEGER NOT NULL CHECK (class_no BETWEEN 1 AND 30),
+  number INTEGER NOT NULL CHECK (number BETWEEN 1 AND 99),
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 30),
+  name_chosung TEXT NOT NULL,
+  sex TEXT NOT NULL CHECK (sex IN ('F','M')),
+  status TEXT NOT NULL DEFAULT 'enrolled'
+    CHECK (status IN ('enrolled','transferred','graduated')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (school_year, grade, class_no, number)
+);
+
+CREATE TABLE IF NOT EXISTS category (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 30),
+  sort_order INTEGER NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1))
+);
+
+CREATE TABLE IF NOT EXISTS action (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 30),
+  sort_order INTEGER NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1))
+);
+
+CREATE TABLE IF NOT EXISTS counseling_record (
+  id INTEGER PRIMARY KEY,
+  student_id INTEGER NOT NULL REFERENCES student(id),
+  occurred_at INTEGER NOT NULL,
+  chief_complaint TEXT CHECK (length(chief_complaint) <= 100),
+  body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 4000),
+  action_memo TEXT CHECK (length(action_memo) <= 500),
+  prev_record_id INTEGER REFERENCES counseling_record(id),
+  group_id TEXT,
+  deleted_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS record_category (
+  record_id INTEGER NOT NULL REFERENCES counseling_record(id) ON DELETE CASCADE,
+  category_id INTEGER NOT NULL REFERENCES category(id),
+  PRIMARY KEY (record_id, category_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS record_action (
+  record_id INTEGER NOT NULL REFERENCES counseling_record(id) ON DELETE CASCADE,
+  action_id INTEGER NOT NULL REFERENCES action(id),
+  PRIMARY KEY (record_id, action_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS draft (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  step INTEGER NOT NULL CHECK (step BETWEEN 1 AND 6),
+  payload TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_record_time
+  ON counseling_record(occurred_at) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_record_student
+  ON counseling_record(student_id, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_record_group
+  ON counseling_record(group_id) WHERE group_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_student_chosung
+  ON student(school_year, status, name_chosung);
+CREATE INDEX IF NOT EXISTS idx_record_category_category
+  ON record_category(category_id);
+CREATE INDEX IF NOT EXISTS idx_record_action_action
+  ON record_action(action_id);
+"#;
+
+/// 버전 순서대로의 마이그레이션. 한번 배포한 항목은 고치지 않고 뒤에 추가만 한다.
+const MIGRATIONS: &[fn(&Connection) -> rusqlite::Result<()>] = &[v1];
+
+pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
+
+fn v1(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(V1)?;
+    seed_lookup(conn, "category", &DEFAULT_CATEGORIES)?;
+    seed_lookup(conn, "action", &DEFAULT_ACTIONS)?;
+    Ok(())
+}
+
+fn seed_lookup(conn: &Connection, table: &str, names: &[&str]) -> rusqlite::Result<()> {
+    let sql = format!("INSERT OR IGNORE INTO {table} (name, sort_order, active) VALUES (?1, ?2, 1)");
+    let mut stmt = conn.prepare(&sql)?;
+    for (i, name) in names.iter().enumerate() {
+        stmt.execute((name, (i as i64 + 1) * 10))?;
+    }
+    Ok(())
+}
+
+pub fn user_version(conn: &Connection) -> rusqlite::Result<i64> {
+    conn.query_row("PRAGMA user_version", [], |r| r.get(0))
+}
+
+/// DB를 최신 스키마로 올린다. 실패하면 그 트랜잭션은 모두 되돌린다.
+pub fn migrate(conn: &mut Connection) -> Result<(), OpenError> {
+    let current = user_version(conn).map_err(|_| OpenError::DbUnreadable)?;
+    if current > LATEST_VERSION {
+        return Err(OpenError::DbNewerVersion);
+    }
+    if current == LATEST_VERSION {
+        return Ok(());
+    }
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| OpenError::Storage)?;
+    for (i, step) in MIGRATIONS.iter().enumerate().skip(current as usize) {
+        step(&tx).map_err(|_| OpenError::Storage)?;
+        tx.pragma_update(None, "user_version", i as i64 + 1)
+            .map_err(|_| OpenError::Storage)?;
+    }
+    tx.commit().map_err(|_| OpenError::Storage)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fresh() -> Connection {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        migrate(&mut c).unwrap();
+        c
+    }
+
+    fn names(c: &Connection, table: &str) -> Vec<String> {
+        let mut s = c
+            .prepare(&format!("SELECT name FROM {table} ORDER BY sort_order"))
+            .unwrap();
+        s.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+    }
+
+    fn add_student(c: &Connection, grade: i64, class_no: i64, number: i64) -> rusqlite::Result<i64> {
+        c.execute(
+            "INSERT INTO student (school_year, grade, class_no, number, name, name_chosung, sex, created_at, updated_at)
+             VALUES (2026, ?1, ?2, ?3, '가상학생', 'ㄱㅅㅎㅅ', 'F', 0, 0)",
+            (grade, class_no, number),
+        )?;
+        Ok(c.last_insert_rowid())
+    }
+
+    #[test]
+    fn fresh_db_gets_latest_version_and_default_lists() {
+        let c = fresh();
+        assert_eq!(user_version(&c).unwrap(), LATEST_VERSION);
+        assert_eq!(names(&c, "category"), DEFAULT_CATEGORIES);
+        assert_eq!(names(&c, "action"), DEFAULT_ACTIONS);
+    }
+
+    #[test]
+    fn running_again_changes_nothing() {
+        let mut c = fresh();
+        migrate(&mut c).unwrap();
+        assert_eq!(names(&c, "category").len(), DEFAULT_CATEGORIES.len());
+        assert_eq!(names(&c, "action").len(), DEFAULT_ACTIONS.len());
+    }
+
+    #[test]
+    fn upgrades_s2_database_and_keeps_its_settings() {
+        // S2 설치 파일이 만든 DB: user_version 0, app_setting만 있음
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE app_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             INSERT INTO app_setting VALUES ('marker', '보존');",
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let v: String = c
+            .query_row("SELECT value FROM app_setting WHERE key = 'marker'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, "보존");
+        assert_eq!(user_version(&c).unwrap(), LATEST_VERSION);
+    }
+
+    #[test]
+    fn newer_database_is_left_alone() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.pragma_update(None, "user_version", LATEST_VERSION + 1).unwrap();
+        assert_eq!(migrate(&mut c).unwrap_err(), OpenError::DbNewerVersion);
+        let tables: i64 = c
+            .query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tables, 0);
+    }
+
+    #[test]
+    fn same_seat_number_in_a_school_year_is_one_student() {
+        let c = fresh();
+        add_student(&c, 2, 3, 15).unwrap();
+        assert!(add_student(&c, 2, 3, 15).is_err());
+        assert!(add_student(&c, 2, 3, 16).is_ok());
+    }
+
+    #[test]
+    fn student_fields_are_checked() {
+        let c = fresh();
+        let bad_sex = c.execute(
+            "INSERT INTO student (school_year, grade, class_no, number, name, name_chosung, sex, created_at, updated_at)
+             VALUES (2026, 1, 1, 1, '가상', 'ㄱㅅ', 'X', 0, 0)",
+            [],
+        );
+        assert!(bad_sex.is_err());
+        assert!(add_student(&c, 7, 1, 1).is_err(), "학년은 1~6");
+    }
+
+    #[test]
+    fn record_needs_body_and_a_real_student() {
+        let c = fresh();
+        let sid = add_student(&c, 1, 1, 1).unwrap();
+        let insert = |student: i64, body: &str| {
+            c.execute(
+                "INSERT INTO counseling_record (student_id, occurred_at, body, created_at, updated_at)
+                 VALUES (?1, 0, ?2, 0, 0)",
+                (student, body),
+            )
+        };
+        assert!(insert(sid, "").is_err(), "상담 내용은 필수");
+        assert!(insert(sid + 999, "내용").is_err(), "없는 학생");
+        assert!(insert(sid, &"가".repeat(4001)).is_err(), "4,000자 초과");
+        assert!(insert(sid, &"가".repeat(4000)).is_ok());
+    }
+
+    #[test]
+    fn record_links_follow_the_record() {
+        let c = fresh();
+        let sid = add_student(&c, 1, 1, 1).unwrap();
+        c.execute(
+            "INSERT INTO counseling_record (student_id, occurred_at, body, created_at, updated_at)
+             VALUES (?1, 0, '내용', 0, 0)",
+            [sid],
+        )
+        .unwrap();
+        let rid = c.last_insert_rowid();
+        c.execute("INSERT INTO record_category VALUES (?1, 1), (?1, 2)", [rid]).unwrap();
+        c.execute("INSERT INTO record_action VALUES (?1, 1)", [rid]).unwrap();
+        assert!(c.execute("INSERT INTO record_category VALUES (?1, 999)", [rid]).is_err());
+
+        c.execute("DELETE FROM counseling_record WHERE id = ?1", [rid]).unwrap();
+        let left: i64 = c
+            .query_row(
+                "SELECT (SELECT count(*) FROM record_category) + (SELECT count(*) FROM record_action)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn only_one_draft_row() {
+        let c = fresh();
+        c.execute("INSERT INTO draft VALUES (1, 1, '{}', 0)", []).unwrap();
+        assert!(c.execute("INSERT INTO draft VALUES (2, 1, '{}', 0)", []).is_err());
+        assert!(c.execute("UPDATE draft SET step = 7", []).is_err());
+    }
+}

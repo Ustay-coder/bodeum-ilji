@@ -2,10 +2,13 @@
 //!
 //! S1: 창 하나, 앱 하나만 실행, 상태 확인 명령.
 //! S2: 시작할 때 암호화 DB(SQLCipher)와 DPAPI 키를 열거나 처음 만든다.
+//! S3: 스키마 v1과 기본 분류·조치 목록, 학년도 규칙.
 //! Tech Spec C, E, G 참고.
 
 pub mod db;
 pub mod error;
+pub mod schema;
+pub mod school_year;
 pub mod secure;
 pub mod storage;
 
