@@ -1,0 +1,53 @@
+name: Windows 빌드
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: 패키지 설치
+        run: npm ci
+
+      - name: 화면 타입 검사
+        run: npm run typecheck
+
+      - name: Rust 테스트
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: 설치 파일 만들기 (NSIS, 현재 사용자 설치)
+        run: npx tauri build --bundles nsis
+
+      - name: 설치 파일 올리기
+        uses: actions/upload-artifact@v5
+        with:
+          name: bodeum-ilji-windows-setup
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
