@@ -186,7 +186,7 @@ function RecConfirm(props: {
       note={error ? <span className="err2" role="alert">{error}</span> : undefined}
     >
       {plan && (
-        <div className="sumcard">
+        <div className="sumcard tight">
           {plan.from !== null && plan.to !== null && <SumRow label="기간" n="" sub={`${dot(plan.from)} ~ ${dot(plan.to)}`} />}
           <SumRow label="명부 학생과 이어요" n={plan.linked.toLocaleString()} unit="건" sub="그 날짜 학년도 명부에서 학년·반·번호·이름으로 찾아요" />
           <SumRow label="새 학생" n={plan.new_students.toLocaleString()} unit="명" sub="명부에 없는 이름은 새 학생으로 넣어요" />

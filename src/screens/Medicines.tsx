@@ -91,7 +91,7 @@ export function Medicines(props: {
             </span>
             {out > 0 && (
               <>
-                <span className="dot" aria-hidden="true">
+                <span className="sep" aria-hidden="true">
                   ·
                 </span>
                 <span>
@@ -101,7 +101,7 @@ export function Medicines(props: {
             )}
             {last > 0 && (
               <>
-                <span className="dot" aria-hidden="true">
+                <span className="sep" aria-hidden="true">
                   ·
                 </span>
                 <span>마지막 고침 {md(last)}</span>

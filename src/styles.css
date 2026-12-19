@@ -934,7 +934,7 @@ button.srow:first-child { border-top: 0; }
 .msum { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; font-size: 14px; color: var(--muted); }
 .msum b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .msum b.warn { color: var(--warn, #b4541f); }
-.msum .dot { color: #c9ccd8; }
+.msum .sep { color: #c9ccd8; }
 .msum-r { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; }
 .tlink.plain { color: var(--sub); font-weight: 400; font-size: 14px; }
 .mtable { border: 1px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
@@ -1075,5 +1075,7 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .start-restore { position: absolute; bottom: 88px; background: none; border: 0; font: inherit; font-size: 15px; color: var(--muted); cursor: pointer; }
 .start-restore u { color: #3a3f4c; text-underline-offset: 3px; }
 /* 기존 기록 가져오기 입구 (상담 기록 ①, 기록 0건일 때) */
-.implink { align-self: flex-start; margin-top: 12px; background: none; border: 0; padding: 4px 0; font: inherit; font-size: 15px; color: #3a3f4c; cursor: pointer; }
+.implink { font-size: 15px; color: #3a3f4c; }
 .implink span { color: var(--accent); font-weight: 500; }
+.sumcard.tight .sumrow { min-height: 60px; padding: 8px 24px; }
+.sumcard.tight .sumrow .sn { font-size: 20px; line-height: 28px; }

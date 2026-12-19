@@ -257,7 +257,7 @@ export function StepFrame(props: {
   children: React.ReactNode;
   onBack?: () => void;
   /** 왼쪽 아래 글자 (기본 "← 이전") */
-  backLabel?: string;
+  backLabel?: React.ReactNode;
   next?: { label: string; keys: string; disabled?: boolean; onClick: () => void };
   /** next 대신 오른쪽에 둘 버튼 */
   action?: React.ReactNode;

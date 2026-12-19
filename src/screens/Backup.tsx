@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, isAppError, type BackupInfo, type BackupPlace, type BackupStatus } from "../api";
 import { Kbd, Wordmark } from "../components/Brand";
-import { Modal, type ShowToast } from "../components/Ui";
+import { CHEV_R, Modal, type ShowToast } from "../components/Ui";
 import { ampm, isToday, pad, ymd } from "../time";
 import { StepFrame } from "./record/Record";
 
@@ -278,6 +278,7 @@ export function BackupSettings(props: { status: BackupStatus | null; onBackup: (
               <span className="s">{err ?? "지금 기록이 백업할 때 기록으로 바뀌어요. 바꾸기 전에 지금 기록을 한 번 더 백업해 둬요"}</span>
             </span>
             <span className="v">파일 고르기</span>
+            {CHEV_R}
           </button>
         </div>
       </section>

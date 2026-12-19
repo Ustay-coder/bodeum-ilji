@@ -123,6 +123,15 @@ export function StudentStep(props: {
       dir={props.dir}
       title="누구를 상담하나요?"
       next={{ label: "다음", keys: "Enter", disabled: form.students.length === 0, onClick: props.onNext }}
+      // 기록이 하나도 없을 때만 왼쪽 아래에 기존 기록 가져오기 입구 (12-19 김지안). 반 목록이 길어도 늘 보인다
+      onBack={props.onImportRecords}
+      backLabel={
+        props.onImportRecords ? (
+          <span className="implink">
+            전에 쓰던 상담 기록이 있나요? <span>엑셀에서 가져오기 →</span>
+          </span>
+        ) : undefined
+      }
     >
       {draft && form.students.length === 0 && (
         <div className="draft-note" role="status">
@@ -235,11 +244,6 @@ export function StudentStep(props: {
         <span><Kbd>Enter</Kbd> 고르고 다음</span>
         <span><Kbd>Shift+Enter</Kbd> 여러 명 함께</span>
       </p>
-      {props.onImportRecords && !adding && (
-        <button type="button" className="implink" onClick={props.onImportRecords}>
-          전에 쓰던 상담 기록이 있나요? <span>엑셀에서 가져오기 →</span>
-        </button>
-      )}
     </StepFrame>
   );
 }
