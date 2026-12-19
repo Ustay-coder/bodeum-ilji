@@ -179,6 +179,7 @@ CREATE TABLE import_batch (
   undone_at INTEGER
 );
 ALTER TABLE counseling_record ADD COLUMN import_batch_id INTEGER REFERENCES import_batch(id);
+ALTER TABLE student ADD COLUMN import_batch_id INTEGER REFERENCES import_batch(id);
 ALTER TABLE counseling_record ADD COLUMN import_key TEXT;
 CREATE INDEX idx_record_import_key ON counseling_record(import_key) WHERE import_key IS NOT NULL;
 CREATE INDEX idx_record_batch ON counseling_record(import_batch_id) WHERE import_batch_id IS NOT NULL;

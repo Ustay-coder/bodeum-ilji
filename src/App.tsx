@@ -5,6 +5,7 @@ import { Shell, type Page } from "./components/Shell";
 import type { ToastMsg } from "./components/Ui";
 import { BackupBanner, BackupDialog, BackupSettings, Restore, backupLine, infoLine, pickBackupFile } from "./screens/Backup";
 import { History } from "./screens/History";
+import { ImportBatches, RecImport } from "./screens/RecImport";
 import { Import } from "./screens/Import";
 import { Logs, initialLogsView, type LogsView } from "./screens/Logs";
 import { Lookups } from "./screens/Lookups";
@@ -18,6 +19,7 @@ import { ApprovalSettings, Settings } from "./screens/Settings";
 import { Students } from "./screens/Students";
 import { Trash } from "./screens/Trash";
 import { Start } from "./screens/onboarding/Start";
+import { addDays, startOfDay } from "./time";
 
 /** 기록 열기 패널: 고친 직후면 바뀐 칸을 강조 */
 type Open = { id: number; changed?: string[] } | null;
@@ -34,12 +36,14 @@ type Screen =
   | { kind: "lookups"; tab: LookupKind }
   | { kind: "approval" }
   | { kind: "backup" }
+  | { kind: "imports" }
+  | { kind: "recimport"; back: "settings" | "imports" | "record" | "logs" }
   | { kind: "restore"; path: string; first: boolean }
   | { kind: "print"; job: PrintJob }
   | { kind: "medimport" }
   | { kind: Page };
 
-const SHELL = new Set(["logs", "students", "medicines", "settings", "trash", "lookups", "approval", "backup", "history"]);
+const SHELL = new Set(["logs", "students", "medicines", "settings", "trash", "lookups", "approval", "backup", "imports", "history"]);
 
 function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -86,6 +90,14 @@ function App() {
   useEffect(() => {
     if (status?.storage_ready && SHELL.has(screen.kind)) loadBackup();
   }, [status?.storage_ready, screen.kind, loadBackup]);
+
+  // 기록 0건 여부 등 (기존 기록 가져오기 입구)
+  const refreshStatus = useCallback(() => {
+    api
+      .appStatus()
+      .then(setStatus)
+      .catch(() => undefined);
+  }, []);
 
   const go = useCallback((s: Screen) => {
     setHighlight([]);
@@ -148,7 +160,7 @@ function App() {
   };
   const edit = (id: number, back: Back) => go({ kind: "edit", id, back });
   const page: Page =
-    screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval" || screen.kind === "backup"
+    screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval" || screen.kind === "backup" || screen.kind === "imports"
       ? "settings"
       : screen.kind === "history"
         ? screen.from
@@ -173,6 +185,9 @@ function App() {
               toHistory(sid, "logs");
             }}
             onPrint={(job) => go({ kind: "print", job })}
+            noRecords={!status.has_records}
+            onNew={() => newRecord()}
+            onImportRecords={() => go({ kind: "recimport", back: "logs" })}
           />
         );
       case "students":
@@ -196,6 +211,8 @@ function App() {
         return <Lookups tab={screen.tab} onTab={(tab) => setScreen({ kind: "lookups", tab })} toast={showToast} />;
       case "approval":
         return <ApprovalSettings toast={showToast} onDone={() => go({ kind: "settings" })} />;
+      case "imports":
+        return <ImportBatches toast={showToast} onChanged={refreshStatus} onImport={() => go({ kind: "recimport", back: "imports" })} />;
       case "backup":
         return (
           <BackupSettings
@@ -216,7 +233,7 @@ function App() {
             onLookups={(tab) => go({ kind: "lookups", tab })}
             onApproval={() => go({ kind: "approval" })}
             onBackup={() => go({ kind: "backup" })}
-            onImportRecords={() => undefined}
+            onImportRecords={(has) => go(has ? { kind: "imports" } : { kind: "recimport", back: "settings" })}
             backupLine={backupLine(bk)}
             toast={showToast}
           />
@@ -280,6 +297,7 @@ function App() {
           initialStudents={screen.students}
           onSaved={(s) => {
             setHighlight(s.recordIds);
+            if (!status.has_records) refreshStatus();
             setLogsOpen(null);
             // 저장하면 일지 목록 오늘로 (12-19 김지안). 보던 필터는 그대로 두되 기간만 오늘
             setLogsView((v) => ({ ...v, period: "today" }));
@@ -297,6 +315,26 @@ function App() {
           }}
           onLogs={() => go({ kind: "logs" })}
           onSettings={() => go({ kind: "settings" })}
+          onImportRecords={status.has_records ? undefined : () => go({ kind: "recimport", back: "record" })}
+        />
+      )}
+      {screen.kind === "recimport" && (
+        <RecImport
+          onClose={() => {
+            const b = screen.back;
+            go(b === "record" ? { kind: "record", n: 0 } : { kind: b });
+          }}
+          onDone={(r) => {
+            refreshStatus();
+            // 가져온 기간으로 일지 목록을 연다
+            setLogsView(() => ({ ...initialLogsView(), period: "range", custom: { from: startOfDay(r.from), to: addDays(r.to, 1) } }));
+            showToast({
+              title: `상담 기록 ${r.records.toLocaleString()}건을 가져왔어요`,
+              detail: r.students ? `새 학생 ${r.students}명도 함께 넣었어요` : "설정 › 기존 기록 가져오기에서 되돌릴 수 있어요",
+              ms: 5000,
+            });
+            setScreen({ kind: "logs" });
+          }}
         />
       )}
       {screen.kind === "edit" && (
@@ -402,7 +440,7 @@ function App() {
           back={
             screen.kind === "history"
               ? { label: screen.from === "students" ? "학생 명부" : "일지 목록", onClick: () => go({ kind: screen.from }) }
-              : screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval" || screen.kind === "backup"
+              : screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval" || screen.kind === "backup" || screen.kind === "imports"
                 ? { label: "설정", onClick: () => go({ kind: "settings" }) }
                 : undefined
           }

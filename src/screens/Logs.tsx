@@ -4,6 +4,7 @@ import { Kbd } from "../components/Brand";
 import { ExportDialog } from "../components/ExportDialog";
 import { RecordPanel } from "../components/RecordPanel";
 import type { PrintJob } from "./Print";
+import { ICON_XL } from "./RecImport";
 import { CHEV_D, CHEV_R, EmptyCard, ICON_FIND, ICON_PEN, SEARCH, SLIDERS, type ShowToast, useEsc, useProgressive } from "../components/Ui";
 import {
   WD,
@@ -72,6 +73,10 @@ export function Logs(props: {
   onEdit: (id: number) => void;
   onHistory: (studentId: number) => void;
   onPrint: (job: PrintJob) => void;
+  /** 상담 기록이 하나도 없으면 첫 빈 화면 (시안 LogFirstEmpty) */
+  noRecords?: boolean;
+  onNew?: () => void;
+  onImportRecords?: () => void;
 }) {
   const { view, setView } = props;
   const [exportOpen, setExportOpen] = useState(false);
@@ -348,7 +353,16 @@ export function Logs(props: {
       )}
 
       {res && res.items.length === 0 &&
-        (narrowed ? (
+        (props.noRecords && !narrowed ? (
+          <EmptyCard icon={ICON_XL} title="아직 상담 기록이 없어요" sub="첫 상담을 기록하거나, 엑셀로 쓰던 기록을 한꺼번에 가져올 수 있어요">
+            <button type="button" className="b1 sm" onClick={props.onNew}>
+              첫 상담 기록하기
+            </button>
+            <button type="button" className="b2 sm" onClick={props.onImportRecords}>
+              엑셀로 쓰던 기록 가져오기
+            </button>
+          </EmptyCard>
+        ) : narrowed ? (
           <EmptyCard icon={ICON_FIND} title="조건에 맞는 기록이 없어요" sub={describe(view, cats, acts)}>
             <button type="button" className="b2 sm" onClick={clearNarrow}>
               {view.keyword.trim() && nFilters === 0 ? "검색 지우기" : "필터 끄기"}

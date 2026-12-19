@@ -15,7 +15,7 @@ export function Settings(props: {
   onLookups: (tab: LookupKind) => void;
   onApproval: () => void;
   onBackup: () => void;
-  onImportRecords: () => void;
+  onImportRecords: (hasBatches: boolean) => void;
   backupLine: string;
   toast: ShowToast;
 }) {
@@ -24,12 +24,14 @@ export function Settings(props: {
   const [nAct, setNAct] = useState<number | null>(null);
   const [appr, setAppr] = useState<Approval | null>(null);
   const [editing, setEditing] = useState(false);
+  const [batches, setBatches] = useState<number | null>(null);
 
   useEffect(() => {
     api.trashList().then((r) => setTrash(r.length)).catch(() => undefined);
     api.lookupAll("category").then((r) => setNCat(r.filter((x) => x.active).length)).catch(() => undefined);
     api.lookupAll("action").then((r) => setNAct(r.filter((x) => x.active).length)).catch(() => undefined);
     api.approvalGet().then(setAppr).catch(() => undefined);
+    api.importBatches().then((b) => setBatches(b.length)).catch(() => undefined);
   }, []);
 
   const row = (title: string, sub: string, value: string, onClick: () => void) => (
@@ -100,7 +102,7 @@ export function Settings(props: {
         </h2>
         <div className="day2">
           {row("자료 백업", "외장하드나 USB에 저장하고, 백업 파일로 되살려요", props.backupLine, props.onBackup)}
-          {row("기존 기록 가져오기", "엑셀로 쓰던 상담 기록을 한꺼번에 넣어요", "", props.onImportRecords)}
+          {row("기존 기록 가져오기", "전에 쓰던 엑셀 상담 기록을 옮겨 와요", batches ? `${batches}번 가져옴` : "", () => props.onImportRecords(!!batches))}
           {row("휴지통", "지운 기록을 30일 동안 보관해요", trash === null ? "" : trash === 0 ? "비어 있음" : `${trash}건`, props.onTrash)}
         </div>
       </section>

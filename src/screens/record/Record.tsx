@@ -42,6 +42,8 @@ export function RecordFlow(props: {
   onSaved: (s: Saved) => void;
   onLogs: () => void;
   onSettings: () => void;
+  /** 기록이 하나도 없을 때만: "전에 쓰던 상담 기록이 있나요? 엑셀에서 가져오기" */
+  onImportRecords?: () => void;
   /** 학생 이력에서 "이 학생 새 상담": 학생을 채우고 ② 분류부터 */
   initialStudents?: Student[];
 }) {
@@ -185,7 +187,7 @@ export function RecordFlow(props: {
         </p>
       )}
       {step === 0 && (
-        <StudentStep key="s0" dir={dir} form={form} patch={patch} onNext={() => go(1)} onRestore={restore} />
+        <StudentStep key="s0" dir={dir} form={form} patch={patch} onNext={() => go(1)} onRestore={restore} onImportRecords={props.onImportRecords} />
       )}
       {step === 1 && (
         <TileStep

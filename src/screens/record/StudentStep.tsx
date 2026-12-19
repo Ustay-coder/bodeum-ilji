@@ -42,6 +42,7 @@ export function StudentStep(props: {
   patch: (p: Partial<Form>) => void;
   onNext: () => void;
   onRestore: (payload: string, step: number) => Promise<void>;
+  onImportRecords?: () => void;
 }) {
   const { form, patch } = props;
   const [q, setQ] = useState("");
@@ -234,6 +235,11 @@ export function StudentStep(props: {
         <span><Kbd>Enter</Kbd> 고르고 다음</span>
         <span><Kbd>Shift+Enter</Kbd> 여러 명 함께</span>
       </p>
+      {props.onImportRecords && !adding && (
+        <button type="button" className="implink" onClick={props.onImportRecords}>
+          전에 쓰던 상담 기록이 있나요? <span>엑셀에서 가져오기 →</span>
+        </button>
+      )}
     </StepFrame>
   );
 }

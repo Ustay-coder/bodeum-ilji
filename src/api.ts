@@ -14,6 +14,7 @@ export type AppStatus = {
   version: string;
   initialized: boolean;
   has_students: boolean;
+  has_records: boolean;
   school_name: string | null;
   storage_ready: boolean;
   open_error: OpenError | null;
@@ -198,7 +199,35 @@ export const api = {
   backupSnooze: () => invoke<void>("backup_snooze"),
   restoreInspect: (path: string) => invoke<BackupInfo>("restore_inspect", { path }),
   restoreApply: (path: string, stamp: string) => invoke<BackupInfo>("restore_apply", { path, stamp }),
+  recImportOpen: (path: string) => invoke<SheetOpened<RecField>>("rec_import_open", { path }),
+  recImportPreview: (mapping: Record<RecField, number | null>) =>
+    invoke<RecPlan>("rec_import_preview", { mapping, tzOffset: new Date().getTimezoneOffset() }),
+  recImportCommit: (mapping: Record<RecField, number | null>, addCategories: boolean, addActions: boolean) =>
+    invoke<{ batch_id: number; records: number; students: number; from: number; to: number }>("rec_import_commit", {
+      mapping,
+      tzOffset: new Date().getTimezoneOffset(),
+      addCategories,
+      addActions,
+    }),
+  recImportCancel: () => invoke<void>("rec_import_cancel"),
+  importBatches: () => invoke<ImportBatch[]>("import_batches"),
+  importUndo: (id: number) => invoke<{ records: number; students: number }>("import_undo", { id }),
 };
+
+/** 기존 상담 기록 가져오기 (FR-I) */
+export type RecField = "date" | "time" | "grade" | "class_no" | "number" | "name" | "category" | "complaint" | "content" | "action";
+export type RecPlan = {
+  total: number;
+  from: number | null;
+  to: number | null;
+  linked: number;
+  new_students: number;
+  new_categories: string[];
+  new_actions: string[];
+  skipped: { no_date: number; no_name: number; no_content: number };
+  duplicates: number;
+};
+export type ImportBatch = { id: number; file_name: string; record_count: number; student_count: number; created_at: number; remaining: number };
 
 /** 백업 한 번 (FR-F). 비밀번호 없음 */
 export type BackupInfo = { file_name: string; place: string; at: number; records: number; students: number; medicines: number };

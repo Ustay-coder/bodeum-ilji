@@ -13,6 +13,7 @@ use crate::export::{self, PrintRows};
 use crate::logbook::{self, Filter, History, RecordEdit, RosterRow, SearchResult, YearCount};
 use crate::lookups::{self, LookupItem};
 use crate::medicines::{self, MedCommit, MedMapping, MedOpened, MedPlan, Medicine, MedicineInput};
+use crate::record_import;
 use crate::records::{self, Created, Draft, Lookup, LookupKind, NewRecord, RecordRow};
 use crate::roster_import::{self, CommitResult, Mapping, Opened, Session};
 use crate::search;
@@ -525,4 +526,78 @@ pub fn restore_apply(
         return Err(AppError::NotReady);
     }
     result
+}
+
+// ---- 기존 상담 기록 가져오기 (UI-12, FR-I) ----
+
+/// 열어 둔 상담 기록 엑셀·csv
+#[derive(Default)]
+pub struct RecImportState(pub Mutex<Option<record_import::RecSession>>);
+
+#[tauri::command]
+pub fn rec_import_open(
+    imp: State<'_, RecImportState>,
+    path: String,
+) -> AppResult<record_import::RecOpened> {
+    let path = PathBuf::from(path);
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    if !matches!(ext.as_deref(), Some("xlsx" | "xls" | "xlsm" | "csv")) {
+        return Err(AppError::FileUnreadable);
+    }
+    let sheet = roster_import::read_file_max(&path, record_import::MAX_ROWS)?;
+    let (opened, session) = record_import::open(sheet, roster_import::file_name_of(&path));
+    *imp.0.lock().map_err(|_| AppError::Storage)? = Some(session);
+    Ok(opened)
+}
+
+/// `tz_offset`는 화면의 Date.getTimezoneOffset() (한국 -540)
+#[tauri::command]
+pub fn rec_import_preview(
+    db: State<'_, AppDb>,
+    imp: State<'_, RecImportState>,
+    mapping: record_import::RecMapping,
+    tz_offset: i64,
+) -> AppResult<record_import::RecPlan> {
+    let guard = imp.0.lock().map_err(|_| AppError::Storage)?;
+    let session = guard.as_ref().ok_or(AppError::NoImport)?;
+    with_db(&db, |c| {
+        record_import::plan(c, session, &mapping, tz_offset)
+    })
+}
+
+#[tauri::command]
+pub fn rec_import_commit(
+    db: State<'_, AppDb>,
+    imp: State<'_, RecImportState>,
+    mapping: record_import::RecMapping,
+    tz_offset: i64,
+    add_categories: bool,
+    add_actions: bool,
+) -> AppResult<record_import::RecCommit> {
+    let mut guard = imp.0.lock().map_err(|_| AppError::Storage)?;
+    let session = guard.as_ref().ok_or(AppError::NoImport)?;
+    let r = with_db(&db, |c| {
+        record_import::commit(c, session, &mapping, tz_offset, add_categories, add_actions)
+    })?;
+    *guard = None;
+    Ok(r)
+}
+
+#[tauri::command]
+pub fn rec_import_cancel(imp: State<'_, RecImportState>) -> AppResult<()> {
+    *imp.0.lock().map_err(|_| AppError::Storage)? = None;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn import_batches(db: State<'_, AppDb>) -> AppResult<Vec<record_import::Batch>> {
+    with_db(&db, |c| record_import::batches(c))
+}
+
+#[tauri::command]
+pub fn import_undo(db: State<'_, AppDb>, id: i64) -> AppResult<record_import::Undone> {
+    with_db(&db, |c| record_import::undo(c, id))
 }

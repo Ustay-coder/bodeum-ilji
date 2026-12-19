@@ -30,7 +30,7 @@ const LOCK = (
 export function fileError(e: unknown): string {
   if (isAppError(e) && e.code === "FILE_ENCRYPTED")
     return "암호가 걸린 파일이에요. 엑셀에서 파일 › 정보 › 통합 문서 보호 › 암호 설정에서 암호를 지우고 저장한 뒤 다시 올려 주세요.";
-  if (isAppError(e) && e.code === "FILE_UNREADABLE") return "이 파일을 읽을 수 없어요. 엑셀(xlsx, xls) 파일인지 확인해 주세요.";
+  if (isAppError(e) && e.code === "FILE_UNREADABLE") return "이 파일을 읽을 수 없어요. 엑셀(xlsx, xls)이나 csv 파일인지 확인해 주세요.";
   return "파일을 여는 중 문제가 생겼어요. 다시 시도해 주세요.";
 }
 
@@ -44,6 +44,8 @@ export function FileStep(props: {
   onOpen: (path: string) => Promise<void>;
   /** 끌어 놓는 칸 아래 (서식 파일 받기 등) */
   below?: ReactNode;
+  /** 받는 파일 (기본 xlsx·xls) */
+  csv?: boolean;
 }) {
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -96,7 +98,7 @@ export function FileStep(props: {
   }, []);
 
   async function pick() {
-    const path = await open({ multiple: false, directory: false, filters: [{ name: "엑셀", extensions: ["xlsx", "xls", "xlsm"] }] }).catch(
+    const path = await open({ multiple: false, directory: false, filters: [{ name: "엑셀", extensions: props.csv ? ["xlsx", "xls", "xlsm", "csv"] : ["xlsx", "xls", "xlsm"] }] }).catch(
       () => null,
     );
     if (typeof path === "string") await load(path);
@@ -107,7 +109,7 @@ export function FileStep(props: {
       <button type="button" className={`drop small ${over ? "over" : ""}`} onClick={pick} disabled={busy} autoFocus>
         {XL_ICON}
         <b>{busy ? "파일을 읽고 있어요" : props.drop}</b>
-        <span className="sub">또는 눌러서 고르기 · .xlsx .xls</span>
+        <span className="sub">또는 눌러서 고르기 · .xlsx .xls{props.csv ? " .csv" : ""}</span>
       </button>
       {error && (
         <p className="alert" role="alert" style={{ marginTop: 12 }}>

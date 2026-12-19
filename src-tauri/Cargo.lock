@@ -286,6 +286,7 @@ name = "bodeum-ilji"
 version = "0.1.0"
 dependencies = [
  "calamine",
+ "encoding_rs",
  "getrandom 0.4.4",
  "hex",
  "rusqlite",

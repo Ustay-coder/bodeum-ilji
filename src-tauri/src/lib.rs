@@ -20,6 +20,7 @@ pub mod logbook;
 pub mod lookups;
 pub mod medicines;
 mod perf;
+pub mod record_import;
 mod records;
 pub mod roster_import;
 pub mod schema;
@@ -52,6 +53,8 @@ pub struct AppStatus {
     pub initialized: bool,
     /// 명부에 학생이 있는지. 없으면 처음 흐름에서 명부 가져오기를 보여준다
     pub has_students: bool,
+    /// 상담 기록이 하나라도 있는지 (지운 것 빼고). 없으면 "엑셀로 쓰던 기록 가져오기" 입구를 보여 준다
+    pub has_records: bool,
     pub school_name: Option<String>,
     /// 암호화 저장소가 열렸는지
     pub storage_ready: bool,
@@ -64,12 +67,21 @@ pub fn status_of(db: &AppDb) -> AppStatus {
     let conn = guard.as_ref().and_then(|g| g.as_ref());
     let school_name = conn.and_then(|c| students::school_name(c).ok().flatten());
     let has_students = conn.is_some_and(commands::has_students);
+    let has_records = conn.is_some_and(|c| {
+        c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM counseling_record WHERE deleted_at IS NULL)",
+            [],
+            |r| r.get::<_, bool>(0),
+        )
+        .unwrap_or(false)
+    });
     let onboarded = conn.is_some_and(|c| students::onboarded(c).unwrap_or(false));
     AppStatus {
         version: env!("CARGO_PKG_VERSION"),
         // S4까지 학교명을 넣었거나 학생이 있으면 이미 시작한 것으로 본다
         initialized: onboarded || has_students || school_name.is_some(),
         has_students,
+        has_records,
         school_name,
         storage_ready: conn.is_some(),
         open_error: db.open_error,
@@ -134,6 +146,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::ImportState::default())
         .manage(commands::MedImportState::default())
+        .manage(commands::RecImportState::default())
         .setup(|app| {
             let db = open_app_db(app.handle());
             app.manage(db);
@@ -202,6 +215,12 @@ pub fn run() {
             commands::backup_snooze,
             commands::restore_inspect,
             commands::restore_apply,
+            commands::rec_import_open,
+            commands::rec_import_preview,
+            commands::rec_import_commit,
+            commands::rec_import_cancel,
+            commands::import_batches,
+            commands::import_undo,
         ])
         .run(tauri::generate_context!())
         .expect("보듬일지를 시작하지 못했습니다");
@@ -221,6 +240,7 @@ mod tests {
         assert_eq!(s.version, env!("CARGO_PKG_VERSION"));
         assert!(!s.initialized);
         assert!(!s.has_students);
+        assert!(!s.has_records);
         assert!(!s.storage_ready);
         let json = serde_json::to_value(&s).unwrap();
         assert_eq!(json["open_error"], "DB_OTHER_ACCOUNT");

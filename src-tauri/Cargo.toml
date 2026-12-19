@@ -30,6 +30,8 @@ hex = "0.4"
 tauri-plugin-dialog = "2"
 calamine = "0.40"
 rust_xlsxwriter = "0.106"
+# csv(한국어 Windows 기본 CP949) 읽기. calamine이 이미 쓰는 것과 같은 crate
+encoding_rs = "0.8"
 
 [target.'cfg(windows)'.dependencies]
 # DPAPI(CryptProtectData)로 DB 키를 현재 Windows 사용자에 묶는다 (Tech Spec T3)

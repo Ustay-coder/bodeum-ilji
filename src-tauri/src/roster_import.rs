@@ -18,7 +18,7 @@ use crate::students::{
 /// 한 파일에서 읽을 최대 행 수. 학교 한 곳 명부로 넉넉하다.
 const MAX_ROWS: usize = 5000;
 /// 제목 줄을 찾을 때 볼 앞쪽 행 수 (NEIS 파일은 위에 제목 줄이 있다)
-const HEADER_SCAN: usize = 10;
+pub(crate) const HEADER_SCAN: usize = 10;
 
 /// 읽은 시트: 모든 칸을 글자로 바꿔 둔다.
 #[derive(Debug, Clone)]
@@ -62,6 +62,21 @@ pub struct Session {
 // ---------- 파일 읽기 ----------
 
 pub fn read_file(path: &Path) -> AppResult<Sheet> {
+    read_file_max(path, MAX_ROWS)
+}
+
+/// 첫 시트를 글자로 읽는다. csv도 읽는다 (UTF-8, 아니면 한국어 Windows 기본 CP949).
+pub fn read_file_max(path: &Path, max_rows: usize) -> AppResult<Sheet> {
+    let is_csv = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("csv"));
+    if is_csv {
+        let bytes = std::fs::read(path).map_err(|_| AppError::FileUnreadable)?;
+        let mut rows = parse_csv(&decode_text(&bytes));
+        rows.truncate(max_rows + HEADER_SCAN);
+        return Ok(Sheet { rows });
+    }
     if is_encrypted(path) {
         return Err(AppError::FileEncrypted);
     }
@@ -72,10 +87,59 @@ pub fn read_file(path: &Path) -> AppResult<Sheet> {
         .map_err(|_| AppError::FileUnreadable)?;
     let rows = range
         .rows()
-        .take(MAX_ROWS + HEADER_SCAN)
+        .take(max_rows + HEADER_SCAN)
         .map(|r| r.iter().map(cell_text).collect())
         .collect();
     Ok(Sheet { rows })
+}
+
+/// UTF-8(BOM 있어도 됨)이면 그대로, 아니면 CP949(EUC-KR)로 읽는다. 엑셀 "CSV" 저장은 보통 CP949다.
+pub(crate) fn decode_text(bytes: &[u8]) -> String {
+    let b = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    match std::str::from_utf8(b) {
+        Ok(s) => s.to_string(),
+        Err(_) => encoding_rs::EUC_KR.decode(b).0.into_owned(),
+    }
+}
+
+/// 쉼표로 나눈 줄 (따옴표 안 쉼표·줄바꿈, "" 는 따옴표 하나). 칸 앞뒤 공백은 지운다.
+pub(crate) fn parse_csv(text: &str) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    let mut cell = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if quoted {
+            match c {
+                '"' if chars.peek() == Some(&'"') => {
+                    cell.push('"');
+                    chars.next();
+                }
+                '"' => quoted = false,
+                _ => cell.push(c),
+            }
+            continue;
+        }
+        match c {
+            '"' if cell.trim().is_empty() => {
+                cell.clear();
+                quoted = true;
+            }
+            ',' => row.push(std::mem::take(&mut cell).trim().to_string()),
+            '\r' => {}
+            '\n' => {
+                row.push(std::mem::take(&mut cell).trim().to_string());
+                rows.push(std::mem::take(&mut row));
+            }
+            _ => cell.push(c),
+        }
+    }
+    if !cell.is_empty() || !row.is_empty() {
+        row.push(cell.trim().to_string());
+        rows.push(row);
+    }
+    rows
 }
 
 /// 열기 암호가 걸린 엑셀인지: OLE 복합 파일 안에 EncryptionInfo 스트림 이름이 있다.
@@ -101,6 +165,18 @@ fn cell_text(c: &Data) -> String {
         Data::String(s) => s.trim().to_string(),
         Data::Int(i) => i.to_string(),
         Data::Float(f) if f.fract() == 0.0 && f.abs() < 1e15 => format!("{}", *f as i64),
+        // 엑셀 날짜·시각 칸: "2025-03-12", "2025-03-12 10:20", 시각만이면 "10:20"
+        Data::DateTime(d) => {
+            let (y, mo, da, h, mi, _, _) = d.to_ymd_hms_milli();
+            let v = d.as_f64();
+            if d.is_duration() || (0.0..1.0).contains(&v) {
+                format!("{h:02}:{mi:02}")
+            } else if h == 0 && mi == 0 {
+                format!("{y:04}-{mo:02}-{da:02}")
+            } else {
+                format!("{y:04}-{mo:02}-{da:02} {h:02}:{mi:02}")
+            }
+        }
         other => other.to_string().trim().to_string(),
     }
 }

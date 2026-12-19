@@ -1074,3 +1074,6 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .rcard svg { flex: none; }
 .start-restore { position: absolute; bottom: 88px; background: none; border: 0; font: inherit; font-size: 15px; color: var(--muted); cursor: pointer; }
 .start-restore u { color: #3a3f4c; text-underline-offset: 3px; }
+/* 기존 기록 가져오기 입구 (상담 기록 ①, 기록 0건일 때) */
+.implink { align-self: flex-start; margin-top: 12px; background: none; border: 0; padding: 4px 0; font: inherit; font-size: 15px; color: #3a3f4c; cursor: pointer; }
+.implink span { color: var(--accent); font-weight: 500; }
