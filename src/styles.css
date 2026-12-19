@@ -839,3 +839,4 @@ button.srow:first-child { border-top: 0; }
   .pfoot { display: none; }
   .ptab thead { display: table-header-group; }
 }
+.more { height: 1px; }

@@ -49,3 +49,9 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# S8 성능 측정용: release 최적화를 쓰되 LTO 없이 빨리 빌드 (cargo test --profile perf --lib perf -- --ignored)
+[profile.perf]
+inherits = "release"
+lto = false
+codegen-units = 16

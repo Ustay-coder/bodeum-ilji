@@ -13,7 +13,7 @@ import {
   type YearCount,
 } from "../api";
 import { Kbd, PENCIL } from "../components/Brand";
-import { CHEV_D, CHEV_R, EmptyCard, ICON_FIND, ICON_PEOPLE, Modal, SEARCH, SidePanel, type ShowToast, useEsc } from "../components/Ui";
+import { CHEV_D, CHEV_R, EmptyCard, ICON_FIND, ICON_PEOPLE, Modal, SEARCH, SidePanel, type ShowToast, useEsc, useProgressive } from "../components/Ui";
 import { Mark } from "./Logs";
 import { md } from "../time";
 
@@ -88,16 +88,26 @@ export function Students(props: { toast: ShowToast; onImport: () => void; onHist
     () => (rows ?? []).filter((r) => (q.trim() ? true : grade === 0 || r.student.grade === grade) && matches(r, q)),
     [rows, grade, q],
   );
+  const more = useProgressive(shown.length, shown);
+  // 나눠 그려도 반 인원은 전체 기준
+  const perClass = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of shown) {
+      const k = `${r.student.grade}-${r.student.class_no}`;
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    return m;
+  }, [shown]);
   const classes = useMemo(() => {
     const out: { key: string; label: string; rows: RosterRow[] }[] = [];
-    for (const r of shown) {
+    for (const r of shown.slice(0, more.n)) {
       const key = `${r.student.grade}-${r.student.class_no}`;
       const last = out[out.length - 1];
       if (last && last.key === key) last.rows.push(r);
       else out.push({ key, label: `${r.student.grade}학년 ${r.student.class_no}반`, rows: [r] });
     }
     return out;
-  }, [shown]);
+  }, [shown, more.n]);
 
   const open = rows?.find((r) => r.student.id === openId) ?? null;
   const noRoster = years !== null && years.length === 0;
@@ -217,7 +227,7 @@ export function Students(props: { toast: ShowToast; onImport: () => void; onHist
               <section key={c.key} aria-label={c.label}>
                 <div className="dayh">
                   <span className="t">{c.label}</span>
-                  <span className="n">{c.rows.length}명</span>
+                  <span className="n">{perClass.get(c.key) ?? c.rows.length}명</span>
                 </div>
                 <div className="day2">
                   {c.rows.map((r) => (
@@ -243,6 +253,7 @@ export function Students(props: { toast: ShowToast; onImport: () => void; onHist
                 </div>
               </section>
             ))}
+            {more.sentinel}
           </div>
         </>
       )}

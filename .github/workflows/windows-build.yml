@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v5
 
@@ -36,6 +36,9 @@ jobs:
       - name: 화면 타입 검사
         run: npm run typecheck
 
+      - name: 오프라인 점검 (코드·설정, AC-23)
+        run: node scripts/offline-check.mjs
+
       - name: Rust 테스트
         working-directory: src-tauri
         run: cargo test --locked
@@ -50,3 +53,32 @@ jobs:
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 14
+
+      - name: 성능 측정 (학생 3,000명·상담 10,000건, NFR-07·10)
+        working-directory: src-tauri
+        shell: pwsh
+        run: |
+          cargo test --locked --profile perf --lib perf -- --ignored --nocapture 2>&1 | Tee-Object -FilePath perf.log
+          $code = $LASTEXITCODE
+          $lines = Get-Content perf.log | Where-Object { $_ -like 'PERF*' } | ForEach-Object { $_ -replace '^PERF ?', '' }
+          if ($lines) {
+            $md = @('## S8 성능 측정 (Windows, DPAPI 암호화 DB)', '') + ($lines | Select-Object -First 1) + @('', '| 항목 | 중간값 ms | 최악 ms | 예산 ms | 결과 |', '|---|---|---|---|---|') + ($lines | Select-Object -Skip 2)
+            $md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          }
+          exit $code
+
+      - name: 실행 점검 (설치·실행·바깥 연결 0건, AC-22·23)
+        shell: pwsh
+        run: ./scripts/windows-smoke.ps1
+
+      - name: 점검 결과 올리기
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: s8-check
+          path: |
+            smoke/
+            src-tauri/perf.log
+          if-no-files-found: ignore
+          retention-days: 14
+

@@ -4,7 +4,7 @@ import { Kbd } from "../components/Brand";
 import { ExportDialog } from "../components/ExportDialog";
 import { RecordPanel } from "../components/RecordPanel";
 import type { PrintJob } from "./Print";
-import { CHEV_D, CHEV_R, EmptyCard, ICON_FIND, ICON_PEN, SEARCH, SLIDERS, type ShowToast, useEsc } from "../components/Ui";
+import { CHEV_D, CHEV_R, EmptyCard, ICON_FIND, ICON_PEN, SEARCH, SLIDERS, type ShowToast, useEsc, useProgressive } from "../components/Ui";
 import {
   WD,
   addDays,
@@ -136,16 +136,26 @@ export function Logs(props: {
     setView((v) => ({ ...v, keyword: "", grades: [], classes: [], cats: [], acts: [] }));
   };
 
+  const more = useProgressive(res?.items.length ?? 0, res);
+  // 나눠 그려도 날짜별 건수는 전체 기준
+  const perDay = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const r of res?.items ?? []) {
+      const d = startOfDay(r.occurred_at);
+      m.set(d, (m.get(d) ?? 0) + 1);
+    }
+    return m;
+  }, [res]);
   const days = useMemo(() => {
     const out: { day: number; rows: RecordRow[] }[] = [];
-    for (const r of res?.items ?? []) {
+    for (const r of (res?.items ?? []).slice(0, more.n)) {
       const d = startOfDay(r.occurred_at);
       const last = out[out.length - 1];
       if (last && last.day === d) last.rows.push(r);
       else out.push({ day: d, rows: [r] });
     }
     return out;
-  }, [res]);
+  }, [res, more.n]);
 
   const onDeleted = useCallback(
     (r: RecordRow) => {
@@ -296,7 +306,7 @@ export function Logs(props: {
               <div className="dayh">
                 <span className="t">{dayTitle(day)}</span>
                 {isToday(day) && <span className="today">오늘</span>}
-                <span className="n">{rows.length}건</span>
+                <span className="n">{perDay.get(day) ?? rows.length}건</span>
               </div>
               <div className="day2">
                 {rows.map((r) => (
@@ -327,7 +337,8 @@ export function Logs(props: {
               </div>
             </section>
           ))}
-          {res.truncated && (
+          {more.sentinel}
+          {res.truncated && !more.sentinel && (
             <p className="muted small" style={{ textAlign: "center" }}>
               최근 {res.items.length.toLocaleString()}건까지만 보여요. 기간을 줄이거나 필터를 써 주세요.
             </p>

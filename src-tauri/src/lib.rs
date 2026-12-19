@@ -17,6 +17,7 @@ pub mod error;
 pub mod export;
 pub mod logbook;
 pub mod lookups;
+mod perf;
 mod records;
 pub mod roster_import;
 pub mod schema;

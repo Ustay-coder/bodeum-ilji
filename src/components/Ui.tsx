@@ -1,5 +1,5 @@
 // 일지 목록·학생 명부·휴지통이 함께 쓰는 작은 조각들
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Kbd } from "./Brand";
 
@@ -177,4 +177,28 @@ export function Tags(props: { names: string[] }) {
       ))}
     </>
   );
+}
+
+/**
+ * 긴 목록을 나눠 그린다 (S8 성능: 학년도 전체 2,000줄도 첫 화면은 바로).
+ * 처음 step줄만 그리고, 끝에 닿기 전에(800px 앞) step줄씩 더 그린다. resetKey가 바뀌면 처음부터.
+ */
+export function useProgressive(total: number, resetKey: unknown, step = 150) {
+  const [st, setSt] = useState({ key: resetKey, n: step });
+  if (st.key !== resetKey) setSt({ key: resetKey, n: step });
+  const n = st.key === resetKey ? st.n : step;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || n >= total) return;
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es.some((e) => e.isIntersecting)) setSt((x) => ({ ...x, n: x.n + step }));
+      },
+      { rootMargin: "800px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [n, total, step]);
+  return { n, sentinel: n < total ? <div ref={ref} className="more" aria-hidden="true" /> : null };
 }
