@@ -321,9 +321,12 @@ export function Logs(props: {
                       <span className="st">
                         {r.student.grade}-{r.student.class_no}-{r.student.number}
                       </span>
-                      <span>{r.student.name}</span>
+                      <span className="nm">{r.student.name}</span>
                     </span>
-                    <span className="cat">{r.categories.join(", ")}</span>
+                    <span className="cat" title={r.categories.join(", ")}>
+                      {r.categories[0] ?? ""}
+                      {r.categories.length > 1 && <span className="more2"> 외 {r.categories.length - 1}</span>}
+                    </span>
                     <span className="cc">
                       <Mark text={r.chief_complaint ?? ""} word={view.keyword.trim()} />
                     </span>

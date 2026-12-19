@@ -16,8 +16,8 @@
         "title": "보듬일지",
         "width": 1280,
         "height": 800,
-        "minWidth": 1024,
-        "minHeight": 700,
+        "minWidth": 960,
+        "minHeight": 560,
         "center": true
       }
     ],

@@ -100,6 +100,19 @@ fn open_app_db(app: &tauri::AppHandle) -> AppDb {
     }
 }
 
+/// 기본 창(1280x800)이 화면 작업 영역보다 크면(노트북, 화면 배율 125~150%) 아래가
+/// 작업 표시줄에 가려 버튼이 안 보인다. 그럴 땐 창을 최대화해 작업 영역에 맞춘다.
+#[cfg(desktop)]
+fn fit_to_screen(window: &tauri::WebviewWindow) {
+    let (Ok(Some(monitor)), Ok(size)) = (window.current_monitor(), window.outer_size()) else {
+        return;
+    };
+    let area = monitor.work_area().size;
+    if size.width > area.width || size.height > area.height {
+        let _ = window.maximize();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -120,6 +133,10 @@ pub fn run() {
         .setup(|app| {
             let db = open_app_db(app.handle());
             app.manage(db);
+            #[cfg(desktop)]
+            if let Some(window) = app.get_webview_window("main") {
+                fit_to_screen(&window);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
