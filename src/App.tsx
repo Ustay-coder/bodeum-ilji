@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type AppStatus, type LookupKind, type Student } from "./api";
+import { api, type AppStatus, type BackupStatus, type LookupKind, type Student } from "./api";
 import { Kbd } from "./components/Brand";
 import { Shell, type Page } from "./components/Shell";
 import type { ToastMsg } from "./components/Ui";
+import { BackupBanner, BackupDialog, BackupSettings, Restore, backupLine, infoLine, pickBackupFile } from "./screens/Backup";
 import { History } from "./screens/History";
 import { Import } from "./screens/Import";
 import { Logs, initialLogsView, type LogsView } from "./screens/Logs";
@@ -32,11 +33,13 @@ type Screen =
   | { kind: "trash" }
   | { kind: "lookups"; tab: LookupKind }
   | { kind: "approval" }
+  | { kind: "backup" }
+  | { kind: "restore"; path: string; first: boolean }
   | { kind: "print"; job: PrintJob }
   | { kind: "medimport" }
   | { kind: Page };
 
-const SHELL = new Set(["logs", "students", "medicines", "settings", "trash", "lookups", "approval", "history"]);
+const SHELL = new Set(["logs", "students", "medicines", "settings", "trash", "lookups", "approval", "backup", "history"]);
 
 function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -55,6 +58,8 @@ function App() {
   const [medMenu, setMedMenu] = useState(false);
   const [medAdding, setMedAdding] = useState(false);
   const [medReload, setMedReload] = useState(0);
+  const [bk, setBk] = useState<BackupStatus | null>(null);
+  const [bkDlg, setBkDlg] = useState(false);
   const seq = useRef(0);
 
   const showToast = useCallback((t: ToastMsg) => {
@@ -73,6 +78,14 @@ function App() {
       })
       .catch(() => setFailed(true));
   }, []);
+
+  const loadBackup = useCallback(() => {
+    api.backupStatus().then(setBk).catch(() => undefined);
+  }, []);
+  // 백업 알림은 앱을 열 때와 화면을 옮길 때 다시 본다 (하루 넘게 켜 두는 PC도 있다)
+  useEffect(() => {
+    if (status?.storage_ready && SHELL.has(screen.kind)) loadBackup();
+  }, [status?.storage_ready, screen.kind, loadBackup]);
 
   const go = useCallback((s: Screen) => {
     setHighlight([]);
@@ -135,7 +148,7 @@ function App() {
   };
   const edit = (id: number, back: Back) => go({ kind: "edit", id, back });
   const page: Page =
-    screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval"
+    screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval" || screen.kind === "backup"
       ? "settings"
       : screen.kind === "history"
         ? screen.from
@@ -183,6 +196,16 @@ function App() {
         return <Lookups tab={screen.tab} onTab={(tab) => setScreen({ kind: "lookups", tab })} toast={showToast} />;
       case "approval":
         return <ApprovalSettings toast={showToast} onDone={() => go({ kind: "settings" })} />;
+      case "backup":
+        return (
+          <BackupSettings
+            status={bk}
+            onBackup={() => setBkDlg(true)}
+            onRestore={(path) => go({ kind: "restore", path, first: false })}
+            onChanged={loadBackup}
+            toast={showToast}
+          />
+        );
       default:
         return (
           <Settings
@@ -192,9 +215,9 @@ function App() {
             onTrash={() => go({ kind: "trash" })}
             onLookups={(tab) => go({ kind: "lookups", tab })}
             onApproval={() => go({ kind: "approval" })}
-            onBackup={() => undefined}
+            onBackup={() => go({ kind: "backup" })}
             onImportRecords={() => undefined}
-            backupLine=""
+            backupLine={backupLine(bk)}
             toast={showToast}
           />
         );
@@ -203,7 +226,34 @@ function App() {
 
   return (
     <>
-      {screen.kind === "start" && <Start onStart={() => setScreen({ kind: "import", first: true })} />}
+      {screen.kind === "start" && (
+        <Start
+          onStart={() => setScreen({ kind: "import", first: true })}
+          onRestore={async () => {
+            const path = await pickBackupFile();
+            if (path) setScreen({ kind: "restore", path, first: true });
+          }}
+        />
+      )}
+      {screen.kind === "restore" && (
+        <Restore
+          path={screen.path}
+          first={screen.first}
+          onBack={() => setScreen(screen.first ? { kind: "start" } : { kind: "backup" })}
+          onRestored={(b) => {
+            api
+              .appStatus()
+              .then((s) => setStatus(s))
+              .catch(() => undefined);
+            setLogsView(initialLogsView);
+            setLogsOpen(null);
+            setHistOpen(null);
+            loadBackup();
+            showToast({ title: "백업 파일로 되살렸어요", detail: infoLine(b), ms: 5000 });
+            setScreen({ kind: "logs" });
+          }}
+        />
+      )}
       {screen.kind === "import" && (
         <Import
           first={screen.first}
@@ -337,16 +387,38 @@ function App() {
               </span>
             ) : undefined
           }
+          banner={
+            screen.kind === "logs" && bk?.due ? (
+              <BackupBanner
+                status={bk}
+                onBackup={() => setBkDlg(true)}
+                onLater={() => {
+                  setBk({ ...bk, due: false });
+                  void api.backupSnooze().catch(() => undefined);
+                }}
+              />
+            ) : undefined
+          }
           back={
             screen.kind === "history"
               ? { label: screen.from === "students" ? "학생 명부" : "일지 목록", onClick: () => go({ kind: screen.from }) }
-              : screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval"
+              : screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval" || screen.kind === "backup"
                 ? { label: "설정", onClick: () => go({ kind: "settings" }) }
                 : undefined
           }
         >
           {shellBody()}
         </Shell>
+      )}
+      {bkDlg && (
+        <BackupDialog
+          onClose={() => setBkDlg(false)}
+          onDone={(b) => {
+            setBkDlg(false);
+            loadBackup();
+            showToast({ title: `${b.place}에 백업했어요`, detail: infoLine(b), ms: 4000 });
+          }}
+        />
       )}
       {toast && (
         <div key={toast.seq} className="toast2" role="status">

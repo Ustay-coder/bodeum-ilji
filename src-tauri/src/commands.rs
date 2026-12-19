@@ -4,11 +4,11 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use rusqlite::Connection;
-use serde::Serialize;
 use tauri::State;
 
 use crate::AppDb;
 use crate::app_error::{AppError, AppResult};
+use crate::backup;
 use crate::export::{self, PrintRows};
 use crate::logbook::{self, Filter, History, RecordEdit, RosterRow, SearchResult, YearCount};
 use crate::lookups::{self, LookupItem};
@@ -433,4 +433,96 @@ pub fn med_import_commit(
 pub fn med_import_cancel(imp: State<'_, MedImportState>) -> AppResult<()> {
     *imp.0.lock().map_err(|_| AppError::Storage)? = None;
     Ok(())
+}
+
+// ---- 자료 백업·복원 (UI-11, FR-F). 비밀번호 없음 (12-19 김지안) ----
+
+fn data_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
+    use tauri::Manager;
+    app.path()
+        .app_local_data_dir()
+        .map_err(|_| AppError::Storage)
+}
+
+#[tauri::command]
+pub fn backup_status(db: State<'_, AppDb>) -> AppResult<backup::BackupStatus> {
+    with_db(&db, |c| backup::status(c, students::now_ms()))
+}
+
+#[tauri::command]
+pub fn backup_places(app: tauri::AppHandle) -> AppResult<Vec<backup::Place>> {
+    use tauri::Manager;
+    let data = data_dir(&app)?;
+    let docs = app.path().document_dir().ok();
+    Ok(backup::places(&data, docs.as_deref()))
+}
+
+/// "다른 곳 고르기…"로 고른 폴더
+#[tauri::command]
+pub fn backup_place_of(app: tauri::AppHandle, dir: String) -> AppResult<backup::Place> {
+    let dir = PathBuf::from(dir);
+    if !dir.is_dir() {
+        return Err(AppError::FileUnwritable);
+    }
+    Ok(backup::place_of(&dir, &data_dir(&app)?))
+}
+
+/// `date`는 화면이 정한 오늘 날짜 "2026-12-18" (파일 이름에만 씀)
+#[tauri::command]
+pub fn backup_run(
+    db: State<'_, AppDb>,
+    dir: String,
+    place: String,
+    date: String,
+) -> AppResult<backup::BackupInfo> {
+    let dir = PathBuf::from(dir);
+    if !dir.is_dir() || !date.chars().all(|c| c.is_ascii_digit() || c == '-') || date.len() > 10 {
+        return Err(AppError::FileUnwritable);
+    }
+    let path = backup::file_path(&dir, &date);
+    with_db(&db, |c| backup::write(c, &path, &place, students::now_ms()))
+}
+
+#[tauri::command]
+pub fn backup_every_set(db: State<'_, AppDb>, days: i64) -> AppResult<()> {
+    with_db(&db, |c| backup::set_every_days(c, days))
+}
+
+#[tauri::command]
+pub fn backup_snooze(db: State<'_, AppDb>) -> AppResult<()> {
+    with_db(&db, |c| backup::snooze(c, students::now_ms()))
+}
+
+#[tauri::command]
+pub fn restore_inspect(path: String) -> AppResult<backup::BackupInfo> {
+    backup::inspect(&PathBuf::from(path))
+}
+
+/// 백업 파일로 바꾼다. `stamp`는 화면이 정한 "20261219-1530" (복원 전 백업 이름에 씀)
+#[tauri::command]
+pub fn restore_apply(
+    app: tauri::AppHandle,
+    db: State<'_, AppDb>,
+    path: String,
+    stamp: String,
+) -> AppResult<backup::BackupInfo> {
+    if stamp.len() > 20 || !stamp.chars().all(|c| c.is_ascii_digit() || c == '-') {
+        return Err(AppError::Validation { field: "stamp" });
+    }
+    let dir = data_dir(&app)?;
+    let mut guard = db.conn.lock().map_err(|_| AppError::Storage)?;
+    let conn = guard.take().ok_or(AppError::NotReady)?;
+    let (result, reopened) = backup::restore(
+        conn,
+        &PathBuf::from(path),
+        &dir,
+        &crate::secure::Dpapi,
+        students::now_ms(),
+        &stamp,
+    );
+    *guard = reopened.ok();
+    if guard.is_none() {
+        return Err(AppError::NotReady);
+    }
+    result
 }

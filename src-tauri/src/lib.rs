@@ -10,6 +10,7 @@
 //! Tech Spec C, E, G 참고.
 
 pub mod app_error;
+pub mod backup;
 pub mod chosung;
 pub mod commands;
 pub mod db;
@@ -193,6 +194,14 @@ pub fn run() {
             commands::med_import_preview,
             commands::med_import_commit,
             commands::med_import_cancel,
+            commands::backup_status,
+            commands::backup_places,
+            commands::backup_place_of,
+            commands::backup_run,
+            commands::backup_every_set,
+            commands::backup_snooze,
+            commands::restore_inspect,
+            commands::restore_apply,
         ])
         .run(tauri::generate_context!())
         .expect("보듬일지를 시작하지 못했습니다");

@@ -1035,3 +1035,42 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 @media (max-width: 1100px) { .apprset { grid-template-columns: 1fr; } }
 /* 인쇄 머리의 결재란 */
 .phr { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; flex: none; }
+
+/* ---- 자료 백업·복원 (UI-11) ---- */
+.head2 { display: flex; flex-direction: column; gap: 6px; }
+.b1.xs { height: 36px; padding: 0 14px; border-radius: 10px; font-size: 14px; }
+.bkban {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px 8px 18px; border: 1px solid #f1d9c9; border-radius: 14px;
+  background: #fff8f3; animation: drop2 .35s .1s var(--ease) both;
+}
+.bkban svg { flex: none; }
+.bkban .t { font-size: 15px; color: var(--text); }
+.bkban .t b { color: #b4541f; font-weight: 500; }
+.bkban .a { margin-left: auto; display: inline-flex; align-items: center; gap: 16px; flex: none; }
+.bknow { display: flex; align-items: center; gap: 16px; padding: 18px 20px 18px 24px; }
+.bknow .ic { flex: none; width: 44px; height: 44px; border-radius: 22px; background: var(--accent-soft); display: inline-flex; align-items: center; justify-content: center; }
+.bknow .sm2, .rcard .sm2 { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bknow .t, .rcard .t { font-size: 16px; }
+.bknow .s, .rcard .s { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.bkseg { width: 260px; flex: none; height: 40px; }
+.bkseg button { font-size: 15px; }
+.bkdlg { display: flex; flex-direction: column; gap: 16px; width: 544px; max-width: 100%; }
+.locs { display: flex; flex-direction: column; gap: 8px; }
+.loc {
+  display: flex; align-items: center; gap: 14px; padding: 12px 16px; border: 1px solid var(--field); border-radius: 12px; background: #fff;
+  text-align: left; cursor: pointer; color: var(--text); font: inherit;
+}
+.loc[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(85, 72, 168, .18); }
+.loc .rd { flex: none; width: 18px; height: 18px; border-radius: 9px; border: 1.5px solid #b4b8c4; box-sizing: border-box; background: #fff; }
+.loc[aria-checked="true"] .rd { border: 5px solid var(--accent); }
+.loc .lt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.loc .n { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
+.loc .s { font-size: 13px; color: var(--muted); }
+.loc .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent-strong); font-size: 12px; font-weight: 500; }
+.lnk.plainl { align-self: flex-start; color: #3a3f4c; font-weight: 400; padding-left: 4px; }
+.bkwarn { display: flex; gap: 10px; padding: 12px 14px; border: 1px solid #f1d9c9; border-radius: 12px; background: #fff8f3; font-size: 14px; line-height: 21px; color: #3a3f4c; }
+.bknote { margin: 0; font-size: 13px; line-height: 20px; color: var(--muted); }
+.rcard { display: flex; align-items: center; gap: 16px; padding: 22px 24px; border-radius: 20px; background: #fff; }
+.rcard svg { flex: none; }
+.start-restore { position: absolute; bottom: 88px; background: none; border: 0; font: inherit; font-size: 15px; color: var(--muted); cursor: pointer; }
+.start-restore u { color: #3a3f4c; text-underline-offset: 3px; }

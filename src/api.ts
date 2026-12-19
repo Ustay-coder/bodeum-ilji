@@ -190,7 +190,20 @@ export const api = {
   medImportCommit: (mapping: Record<MedField, number | null>, replace: boolean) =>
     invoke<{ created: number; updated: number }>("med_import_commit", { mapping, replace }),
   medImportCancel: () => invoke<void>("med_import_cancel"),
+  backupStatus: () => invoke<BackupStatus>("backup_status"),
+  backupPlaces: () => invoke<BackupPlace[]>("backup_places"),
+  backupPlaceOf: (dir: string) => invoke<BackupPlace>("backup_place_of", { dir }),
+  backupRun: (dir: string, place: string, date: string) => invoke<BackupInfo>("backup_run", { dir, place, date }),
+  backupEverySet: (days: number) => invoke<void>("backup_every_set", { days }),
+  backupSnooze: () => invoke<void>("backup_snooze"),
+  restoreInspect: (path: string) => invoke<BackupInfo>("restore_inspect", { path }),
+  restoreApply: (path: string, stamp: string) => invoke<BackupInfo>("restore_apply", { path, stamp }),
 };
+
+/** 백업 한 번 (FR-F). 비밀번호 없음 */
+export type BackupInfo = { file_name: string; place: string; at: number; records: number; students: number; medicines: number };
+export type BackupStatus = { last: BackupInfo | null; every_days: number; due: boolean; days_since: number | null };
+export type BackupPlace = { dir: string; name: string; free: number | null; removable: boolean; same_disk: boolean };
 
 /** PC 시간대 기준 그날 0시~다음날 0시 (ms) */
 export function dayRange(d = new Date()): [number, number] {

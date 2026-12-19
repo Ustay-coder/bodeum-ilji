@@ -9,7 +9,7 @@ const LOCK = (
 );
 
 /** 00 시작: 처음 실행할 때 한 번 (UI 시안 00) */
-export function Start(props: { onStart: () => void }) {
+export function Start(props: { onStart: () => void; onRestore: () => void }) {
   const start = useRef(props.onStart);
   start.current = props.onStart;
   useEffect(() => {
@@ -35,6 +35,10 @@ export function Start(props: { onStart: () => void }) {
           시작하기 <Kbd light>Enter</Kbd>
         </button>
       </div>
+      {/* 전에 쓰던 PC의 백업 파일로 시작 (FR-F, 시안 RestoreStart) */}
+      <button type="button" className="start-restore" onClick={props.onRestore}>
+        백업 파일이 있나요? <u>복원하기</u>
+      </button>
       <ul className="start-notes">
         <li>{LOCK} 기록은 이 PC에만 암호화해 저장</li>
         <li>인터넷 없이 동작</li>
