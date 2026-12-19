@@ -929,3 +929,109 @@ button.srow:first-child { border-top: 0; }
 .ydiv .t { font-weight: 500; color: var(--text); }
 .ydiv .s { color: var(--muted); }
 .ydiv .line { flex: 1; height: 1px; background: var(--line); }
+
+/* 약품 현황 (UI-10) */
+.msum { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; font-size: 14px; color: var(--muted); }
+.msum b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.msum b.warn { color: var(--warn, #b4541f); }
+.msum .dot { color: #c9ccd8; }
+.msum-r { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; }
+.tlink.plain { color: var(--sub); font-weight: 400; font-size: 14px; }
+.mtable { border: 1px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
+.mrow { display: flex; align-items: center; gap: 24px; width: 100%; height: 48px; padding: 0 24px; border: 0; border-top: 1px solid #eeeff3; background: #fff; font: inherit; font-size: 15px; color: var(--text); text-align: left; cursor: pointer; }
+.mrow.mhead { height: 40px; border-top: 0; font-size: 13px; color: var(--muted); cursor: default; }
+button.mrow:hover { background: #fafafc; }
+button.mrow.sel { background: var(--sel); }
+.mrow > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.mrow .c-name { flex: none; width: 260px; }
+.mrow .c-unit { flex: none; width: 72px; color: var(--sub); }
+.mrow .c-num { flex: none; width: 104px; text-align: right; }
+.mrow .c-num.sub { color: var(--sub); }
+.mrow .c-num.have { font-weight: 500; }
+.mrow .c-num.warn { color: #b4541f; }
+.mrow .c-memo { flex: 1; min-width: 0; color: var(--muted); }
+.mrow .c-tool { flex: none; width: 32px; display: inline-flex; justify-content: center; color: var(--muted); visibility: hidden; }
+button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visible; }
+.mempty { padding: 28px 24px; border-top: 1px solid #eeeff3; color: var(--muted); font-size: 15px; }
+.pager { display: flex; align-items: center; justify-content: space-between; height: 52px; padding: 0 16px 0 24px; border-top: 1px solid #eeeff3; }
+.pbtns { display: inline-flex; align-items: center; gap: 2px; }
+.pbtns button { min-width: 32px; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 14px; color: var(--sub); font-variant-numeric: tabular-nums; cursor: pointer; }
+.pbtns button:hover:not(:disabled) { background: var(--line-soft); }
+.pbtns button[aria-current="page"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 500; }
+.pbtns button:disabled { color: #b4b8c4; cursor: default; }
+.pbtns .gap { padding: 0 4px; color: var(--faint); }
+.medmenu { right: 0; top: 48px; width: 260px; }
+.medform .mdiv { width: 100%; height: 1px; margin: 2px 0; border: 0; background: var(--line); }
+.qty { display: inline-flex; align-items: center; gap: 8px; }
+.qty input { width: 120px !important; text-align: right; font-variant-numeric: tabular-nums; }
+.qty button { width: 40px; height: 40px; border: 1px solid var(--field); border-radius: 8px; background: #fff; font-size: 18px; color: var(--sub); cursor: pointer; box-shadow: 0 1px 2px rgba(32, 35, 45, 0.05); }
+.qty button:hover:not(:disabled) { background: #fafafc; }
+.qty button:disabled { color: #c9ccd8; cursor: default; }
+.qhint { margin-left: 8px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lnk.danger { color: var(--danger); font-weight: 400; }
+
+/* 엑셀 가져오기 공통 ③ 확인 카드 */
+.drop.small { min-height: 240px; gap: 6px; }
+.tplline { display: flex; align-items: center; gap: 12px; margin: 14px 4px 0; font-size: 14px; }
+.sumcard { border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+.sumrow { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 12px 24px; }
+.sumrow + .sumrow { border-top: 1px solid #eeeff3; }
+.sumrow .sl2 { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sumrow .sl2 .t { font-size: 16px; }
+.sumrow .sl2 .s { font-size: 14px; color: var(--muted); }
+.sumrow .sn { flex: none; min-width: 72px; text-align: right; font-size: 24px; line-height: 32px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.sumrow .sn small { margin-left: 2px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.sumrow.muted .sn, .sumrow.muted .sl2 .t { color: var(--muted); }
+.sumrow .seg3 { display: inline-flex; border: 1px solid var(--field); border-radius: 10px; overflow: hidden; }
+.sumrow .seg3 button { height: 36px; padding: 0 14px; border: 0; background: #fff; font: inherit; font-size: 14px; color: var(--sub); cursor: pointer; }
+.sumrow .seg3 button + button { border-left: 1px solid var(--field); }
+.sumrow .seg3 button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 500; }
+
+/* ---- v0.4: 입력칸 원칙 (shadcn Input 기준, 12-19 김지안) ----
+   테두리 #D5D8E1, 모서리 8, 아주 옅은 그림자, 포커스 = 보라 테두리 + 3px 링. 높이 48 (표 안 줄은 40) */
+.in, .f input, .f select, .sfield input, .when input, .inl, .input, .select {
+  border: 1px solid var(--field); border-radius: 8px; box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+  background: #fff; color: var(--text); font: inherit; font-size: 16px; transition: border-color .15s, box-shadow .15s;
+}
+.in, .f input, .f select, .sfield input { height: 48px; padding: 0 14px; width: 100%; min-width: 0; }
+.in::placeholder, .f input::placeholder, .sfield input::placeholder { color: #a3a7b3; }
+.in:focus, .f input:focus, .f select:focus, .sfield input:focus, .when input:focus, .inl, .input:focus, .select:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px rgba(85, 72, 168, .18); outline: 0;
+}
+.in:disabled, .sfield input:disabled { background: #f6f6f9; color: var(--faint); box-shadow: none; cursor: not-allowed; }
+.in[aria-invalid="true"], .inl[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-bg); }
+
+/* 설정 머리: 제목 + 앱 버전 */
+.settop { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+/* 학교 이름 고치기: 줄이 아래로 펼쳐진다 (이름표 위, 넓은 입력칸, 아래 오른쪽 취소·저장) */
+.setrow.expand, .setrow.expand:hover { flex-direction: column; align-items: stretch; gap: 12px; background: #fbfaff; padding: 18px 24px 16px; }
+.setrow.expand .sm2 .s { color: var(--muted); }
+.xbtns { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+
+/* 결재란 (인쇄 첫 쪽 오른쪽 위, 설정 미리 보기) */
+.apprbox { border-collapse: collapse; font-size: 12px; color: #20232d; background: #fff; }
+.apprbox th, .apprbox td { border: 1px solid #20232d; text-align: center; font-weight: 400; }
+.apprbox th { height: 22px; min-width: 64px; padding: 0 8px; }
+.apprbox td { height: 52px; }
+.apprbox .ah { width: 24px; min-width: 24px; padding: 0; line-height: 16px; }
+.apprset { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
+.apprfields { display: flex; flex-direction: column; gap: 16px; padding: 18px 24px 18px; border-top: 1px solid var(--line-soft); }
+.apprfields.off { opacity: .55; }
+.apprfoot { display: flex; align-items: center; gap: 12px; }
+.apprfoot > :first-child { flex: 1; }
+.apprprev { display: flex; flex-direction: column; gap: 8px; }
+.apprprev .sg { margin: 0 0 0 4px; }
+.mini { border: 1px solid var(--line); border-radius: 14px; background: #fff; padding: 20px; }
+.mpaper { position: relative; aspect-ratio: 297 / 210; border: 1px solid var(--line); border-radius: 4px; padding: 12px; background: #fff; }
+.mpaper .ptitle { font-size: 12px; font-weight: 600; }
+.mpaper .apprbox { position: absolute; top: 10px; right: 10px; font-size: 8px; }
+.mpaper .apprbox th { height: 12px; min-width: 32px; padding: 0 4px; }
+.mpaper .apprbox td { height: 24px; }
+.mpaper .apprbox .ah { width: 12px; min-width: 12px; line-height: 9px; }
+.mpaper .plines {
+  position: absolute; left: 12px; right: 12px; top: 58px; bottom: 12px;
+  background: repeating-linear-gradient(#fff 0 9px, #e2e4eb 9px 10px);
+}
+@media (max-width: 1100px) { .apprset { grid-template-columns: 1fr; } }
+/* 인쇄 머리의 결재란 */
+.phr { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; flex: none; }

@@ -7,11 +7,13 @@ import { History } from "./screens/History";
 import { Import } from "./screens/Import";
 import { Logs, initialLogsView, type LogsView } from "./screens/Logs";
 import { Lookups } from "./screens/Lookups";
+import { MedAddMenu, Medicines } from "./screens/Medicines";
+import { MedImport } from "./screens/MedImport";
 import { PrintPreview, type PrintJob } from "./screens/Print";
 import { OpenErrorScreen } from "./screens/OpenErrorScreen";
 import { RecordFlow } from "./screens/record/Record";
 import { RecordEdit } from "./screens/record/RecordEdit";
-import { Settings } from "./screens/Settings";
+import { ApprovalSettings, Settings } from "./screens/Settings";
 import { Students } from "./screens/Students";
 import { Trash } from "./screens/Trash";
 import { Start } from "./screens/onboarding/Start";
@@ -29,10 +31,12 @@ type Screen =
   | { kind: "history"; studentId: number; from: "logs" | "students" }
   | { kind: "trash" }
   | { kind: "lookups"; tab: LookupKind }
+  | { kind: "approval" }
   | { kind: "print"; job: PrintJob }
+  | { kind: "medimport" }
   | { kind: Page };
 
-const SHELL = new Set(["logs", "students", "settings", "trash", "lookups", "history"]);
+const SHELL = new Set(["logs", "students", "medicines", "settings", "trash", "lookups", "approval", "history"]);
 
 function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -48,6 +52,9 @@ function App() {
   const [logsView, setLogsView] = useState<LogsView>(initialLogsView);
   const [logsOpen, setLogsOpen] = useState<Open>(null);
   const [histOpen, setHistOpen] = useState<Open>(null);
+  const [medMenu, setMedMenu] = useState(false);
+  const [medAdding, setMedAdding] = useState(false);
+  const [medReload, setMedReload] = useState(0);
   const seq = useRef(0);
 
   const showToast = useCallback((t: ToastMsg) => {
@@ -128,11 +135,11 @@ function App() {
   };
   const edit = (id: number, back: Back) => go({ kind: "edit", id, back });
   const page: Page =
-    screen.kind === "trash" || screen.kind === "lookups"
+    screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval"
       ? "settings"
       : screen.kind === "history"
         ? screen.from
-        : screen.kind === "logs" || screen.kind === "students" || screen.kind === "settings"
+        : screen.kind === "logs" || screen.kind === "students" || screen.kind === "medicines" || screen.kind === "settings"
           ? screen.kind
           : "logs";
 
@@ -168,10 +175,14 @@ function App() {
             onEdit={(id) => edit(id, { kind: "history", studentId: screen.studentId, from: screen.from })}
           />
         );
+      case "medicines":
+        return <Medicines toast={showToast} reload={medReload} adding={medAdding} onAddingDone={() => setMedAdding(false)} />;
       case "trash":
         return <Trash toast={showToast} />;
       case "lookups":
         return <Lookups tab={screen.tab} onTab={(tab) => setScreen({ kind: "lookups", tab })} toast={showToast} />;
+      case "approval":
+        return <ApprovalSettings toast={showToast} onDone={() => go({ kind: "settings" })} />;
       default:
         return (
           <Settings
@@ -180,6 +191,10 @@ function App() {
             onSchoolName={(name) => setStatus((s) => (s ? { ...s, school_name: name } : s))}
             onTrash={() => go({ kind: "trash" })}
             onLookups={(tab) => go({ kind: "lookups", tab })}
+            onApproval={() => go({ kind: "approval" })}
+            onBackup={() => undefined}
+            onImportRecords={() => undefined}
+            backupLine=""
             toast={showToast}
           />
         );
@@ -255,6 +270,20 @@ function App() {
           }}
         />
       )}
+      {screen.kind === "medimport" && (
+        <MedImport
+          onClose={() => setScreen({ kind: "medicines" })}
+          onDone={(r) => {
+            setMedReload((k) => k + 1);
+            showToast({
+              title: `약품 ${r.created + r.updated}가지를 가져왔어요`,
+              detail: r.updated ? `새 약품 ${r.created} · 수량을 바꾼 약품 ${r.updated}` : undefined,
+              ms: 4000,
+            });
+            setScreen({ kind: "medicines" });
+          }}
+        />
+      )}
       {screen.kind === "print" && (
         <PrintPreview job={screen.job} schoolName={status.school_name} onClose={() => go({ kind: "logs" })} />
       )}
@@ -274,10 +303,44 @@ function App() {
                 : undefined
           }
           newLabel={screen.kind === "history" ? "이 학생 새 상담" : undefined}
+          action={
+            screen.kind === "medicines" ? (
+              <span className="addw">
+                <button
+                  type="button"
+                  className="bnew"
+                  aria-haspopup="menu"
+                  aria-expanded={medMenu}
+                  onClick={() => setMedMenu((o) => !o)}
+                >
+                  <span className="plus" aria-hidden="true">
+                    +
+                  </span>
+                  약품 추가
+                  <span className="chv" aria-hidden="true">
+                    ▾
+                  </span>
+                </button>
+                {medMenu && (
+                  <MedAddMenu
+                    onClose={() => setMedMenu(false)}
+                    onOne={() => {
+                      setMedMenu(false);
+                      setMedAdding(true);
+                    }}
+                    onImport={() => {
+                      setMedMenu(false);
+                      setScreen({ kind: "medimport" });
+                    }}
+                  />
+                )}
+              </span>
+            ) : undefined
+          }
           back={
             screen.kind === "history"
               ? { label: screen.from === "students" ? "학생 명부" : "일지 목록", onClick: () => go({ kind: screen.from }) }
-              : screen.kind === "trash" || screen.kind === "lookups"
+              : screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval"
                 ? { label: "설정", onClick: () => go({ kind: "settings" }) }
                 : undefined
           }

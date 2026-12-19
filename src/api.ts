@@ -47,6 +47,17 @@ export type LinkAsk = { key: number; student: StudentInput; candidates: Student[
 export type ImportPreview = { has_prev_year: boolean; linked: number; fresh: number; ask: LinkAsk[]; by_grade: [number, number][] };
 export type LinkChoice = { key: number; prev_id: number | null };
 export type ClassCount = { grade: number; class_no: number; count: number };
+
+/** 인쇄 첫 쪽 결재란 (FR-E05). 처음엔 켜짐, 담당·부장 */
+export type Approval = { on: boolean; labels: string[] };
+
+/** 약품 현황 (FR-H) */
+export type Medicine = { id: number; name: string; unit: string; purchased: number; on_hand: number; memo: string; updated_at: number };
+export type MedicineInput = { name: string; unit: string; purchased: number; on_hand: number; memo: string };
+export type MedField = "name" | "unit" | "purchased" | "on_hand" | "memo";
+export type MedPlan = { fresh: number; existing: number; skipped: number };
+/** 엑셀 가져오기 ② 열 확인에 쓰는 열 목록 (명부·약품·기존 기록 공통) */
+export type SheetOpened<K extends string> = { file_name: string; row_count: number; columns: Column[]; suggested: Record<K, number | null> };
 /** 학년·반·번호·성별은 비워도 된다 (null). 이름만 필수. */
 export type StudentInput = {
   school_year: number;
@@ -166,6 +177,19 @@ export const api = {
     invoke<LookupItem>("lookup_set_active", { kind, id, active }),
   lookupReorder: (kind: LookupKind, ids: number[]) => invoke<LookupItem[]>("lookup_reorder", { kind, ids }),
   schoolNameSet: (name: string) => invoke<string | null>("school_name_set", { name }),
+  approvalGet: () => invoke<Approval>("approval_get"),
+  approvalSet: (approval: Approval) => invoke<Approval>("approval_set", { approval }),
+  medicineList: () => invoke<Medicine[]>("medicine_list"),
+  medicineCreate: (input: MedicineInput) => invoke<Medicine>("medicine_create", { input }),
+  medicineUpdate: (id: number, input: MedicineInput) => invoke<Medicine>("medicine_update", { id, input }),
+  medicineDelete: (id: number) => invoke<void>("medicine_delete", { id }),
+  medicineExport: (path: string) => invoke<number>("medicine_export", { path }),
+  medicineTemplate: (path: string) => invoke<void>("medicine_template", { path }),
+  medImportOpen: (path: string) => invoke<SheetOpened<MedField>>("med_import_open", { path }),
+  medImportPreview: (mapping: Record<MedField, number | null>) => invoke<MedPlan>("med_import_preview", { mapping }),
+  medImportCommit: (mapping: Record<MedField, number | null>, replace: boolean) =>
+    invoke<{ created: number; updated: number }>("med_import_commit", { mapping, replace }),
+  medImportCancel: () => invoke<void>("med_import_cancel"),
 };
 
 /** PC 시간대 기준 그날 0시~다음날 0시 (ms) */

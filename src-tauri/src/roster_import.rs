@@ -107,7 +107,7 @@ fn cell_text(c: &Data) -> String {
 
 // ---------- 열 자동 인식 ----------
 
-fn norm(s: &str) -> String {
+pub(crate) fn norm(s: &str) -> String {
     s.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
@@ -168,7 +168,11 @@ fn is_name_like(s: &str) -> bool {
             .all(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c) || c == ' ')
 }
 
-fn column_values<'a>(sheet: &'a Sheet, start: usize, col: usize) -> impl Iterator<Item = &'a str> {
+pub(crate) fn column_values<'a>(
+    sheet: &'a Sheet,
+    start: usize,
+    col: usize,
+) -> impl Iterator<Item = &'a str> {
     sheet
         .rows
         .iter()
@@ -189,7 +193,7 @@ fn mostly(sheet: &Sheet, start: usize, col: usize, f: impl Fn(&str) -> bool) -> 
     all > 0 && ok * 5 >= all * 4
 }
 
-fn width(sheet: &Sheet) -> usize {
+pub(crate) fn width(sheet: &Sheet) -> usize {
     sheet.rows.iter().map(Vec::len).max().unwrap_or(0)
 }
 
@@ -246,7 +250,7 @@ pub fn suggest(sheet: &Sheet) -> (Mapping, usize) {
     (m, start)
 }
 
-fn letter(mut i: usize) -> String {
+pub(crate) fn letter(mut i: usize) -> String {
     let mut s = Vec::new();
     loop {
         s.push((b'A' + (i % 26) as u8) as char);
@@ -527,6 +531,57 @@ pub fn commit(
     }
     tx.commit()?;
     Ok(r)
+}
+
+// ---------- 다른 가져오기(약품, 기존 기록)와 함께 쓰는 것 ----------
+
+/// 앞쪽 행 가운데 matcher가 알아보는 제목이 가장 많은 행 (min개 미만이면 없음)
+pub(crate) fn header_row_by(
+    sheet: &Sheet,
+    min: usize,
+    matcher: impl Fn(&str) -> bool,
+) -> Option<usize> {
+    let (idx, score) = sheet
+        .rows
+        .iter()
+        .take(HEADER_SCAN)
+        .enumerate()
+        .map(|(i, r)| (i, r.iter().filter(|h| matcher(h)).count()))
+        .max_by_key(|&(i, s)| (s, std::cmp::Reverse(i)))?;
+    (score >= min).then_some(idx)
+}
+
+/// ② 열 확인 화면에 보낼 열 목록 (제목, 예시 값 3개)과 데이터 줄 수
+pub(crate) fn columns_of(sheet: &Sheet, start: usize) -> (Vec<Column>, usize) {
+    let header_row = start.checked_sub(1);
+    let columns = (0..width(sheet))
+        .map(|c| Column {
+            index: c,
+            letter: letter(c),
+            header: header_row
+                .and_then(|h| sheet.rows[h].get(c).cloned())
+                .unwrap_or_default(),
+            samples: column_values(sheet, start, c)
+                .take(3)
+                .map(String::from)
+                .collect(),
+        })
+        .collect();
+    let row_count = sheet
+        .rows
+        .iter()
+        .skip(start)
+        .filter(|r| r.iter().any(|v| !v.is_empty()))
+        .count();
+    (columns, row_count)
+}
+
+/// 파일 이름만 (경로는 화면에 보내지 않는다)
+pub(crate) fn file_name_of(path: &Path) -> String {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("파일")
+        .to_string()
 }
 
 #[cfg(test)]

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, seatShort, sexLabel, type Filter, type RecordRow } from "../api";
+import { api, seatShort, sexLabel, type Approval, type Filter, type RecordRow } from "../api";
 import { Kbd, Wordmark } from "../components/Brand";
 import { useEsc } from "../components/Ui";
 import { WD, hm, pad, type Range } from "../time";
+import { ApprovalBox } from "./Settings";
 
 /** 일지 목록이 넘겨주는 지금 조건 (내보내기·인쇄 공용) */
 export type PrintJob = {
@@ -43,7 +44,13 @@ export function PrintPreview(props: { job: PrintJob; schoolName: string | null; 
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState(false);
   const [land, setLand] = useState(true);
+  const [appr, setAppr] = useState<Approval | null>(null);
   useEsc(props.onClose);
+
+  // 결재란 (FR-E05): 처음 설치하면 켜져 있음. 못 읽으면 빼고 인쇄
+  useEffect(() => {
+    api.approvalGet().then(setAppr).catch(() => setAppr(null));
+  }, []);
 
   useEffect(() => {
     api
@@ -116,13 +123,16 @@ export function PrintPreview(props: { job: PrintJob; schoolName: string | null; 
                   {job.conditions ? ` · ${job.conditions}` : ""}
                 </div>
               </div>
-              <div className="pr">
-                <div>
-                  총 {rows.length.toLocaleString()}건
-                  {byCat.map(([c, k]) => ` · ${c} ${k}`).join("")}
-                </div>
-                <div>
-                  출력 {dot(now)} {pad(new Date(now).getHours())}:{pad(new Date(now).getMinutes())}
+              <div className="phr">
+                {appr?.on && <ApprovalBox labels={appr.labels} />}
+                <div className="pr">
+                  <div>
+                    총 {rows.length.toLocaleString()}건
+                    {byCat.map(([c, k]) => ` · ${c} ${k}`).join("")}
+                  </div>
+                  <div>
+                    출력 {dot(now)} {pad(new Date(now).getHours())}:{pad(new Date(now).getMinutes())}
+                  </div>
                 </div>
               </div>
             </div>

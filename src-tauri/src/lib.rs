@@ -17,6 +17,7 @@ pub mod error;
 pub mod export;
 pub mod logbook;
 pub mod lookups;
+pub mod medicines;
 mod perf;
 mod records;
 pub mod roster_import;
@@ -24,6 +25,7 @@ pub mod schema;
 pub mod school_year;
 pub mod search;
 pub mod secure;
+pub mod settings;
 pub mod storage;
 pub mod students;
 
@@ -130,6 +132,7 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::ImportState::default())
+        .manage(commands::MedImportState::default())
         .setup(|app| {
             let db = open_app_db(app.handle());
             app.manage(db);
@@ -178,6 +181,18 @@ pub fn run() {
             commands::lookup_set_active,
             commands::lookup_reorder,
             commands::school_name_set,
+            commands::approval_get,
+            commands::approval_set,
+            commands::medicine_list,
+            commands::medicine_create,
+            commands::medicine_update,
+            commands::medicine_delete,
+            commands::medicine_export,
+            commands::medicine_template,
+            commands::med_import_open,
+            commands::med_import_preview,
+            commands::med_import_commit,
+            commands::med_import_cancel,
         ])
         .run(tauri::generate_context!())
         .expect("보듬일지를 시작하지 못했습니다");

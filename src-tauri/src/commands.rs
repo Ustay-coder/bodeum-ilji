@@ -12,14 +12,20 @@ use crate::app_error::{AppError, AppResult};
 use crate::export::{self, PrintRows};
 use crate::logbook::{self, Filter, History, RecordEdit, RosterRow, SearchResult, YearCount};
 use crate::lookups::{self, LookupItem};
+use crate::medicines::{self, MedCommit, MedMapping, MedOpened, MedPlan, Medicine, MedicineInput};
 use crate::records::{self, Created, Draft, Lookup, LookupKind, NewRecord, RecordRow};
 use crate::roster_import::{self, CommitResult, Mapping, Opened, Session};
 use crate::search;
+use crate::settings::{self, Approval};
 use crate::students::{self, Status, Student, StudentInput};
 
 /// 열어 둔 명부 엑셀 (② 열 맞추기 ~ ③ 등록 사이)
 #[derive(Default)]
 pub struct ImportState(pub Mutex<Option<Session>>);
+
+/// 열어 둔 약품 엑셀
+#[derive(Default)]
+pub struct MedImportState(pub Mutex<Option<medicines::MedSession>>);
 
 fn with_db<T>(db: &AppDb, f: impl FnOnce(&mut Connection) -> AppResult<T>) -> AppResult<T> {
     let mut guard = db.conn.lock().map_err(|_| AppError::Storage)?;
@@ -331,4 +337,100 @@ pub fn lookup_reorder(
 #[tauri::command]
 pub fn school_name_set(db: State<'_, AppDb>, name: String) -> AppResult<Option<String>> {
     with_db(&db, |c| students::change_school_name(c, &name))
+}
+
+// ---- 결재란 (FR-E05) ----
+
+#[tauri::command]
+pub fn approval_get(db: State<'_, AppDb>) -> AppResult<Approval> {
+    with_db(&db, |c| settings::approval(c))
+}
+
+#[tauri::command]
+pub fn approval_set(db: State<'_, AppDb>, approval: Approval) -> AppResult<Approval> {
+    with_db(&db, |c| settings::set_approval(c, &approval))
+}
+
+// ---- 약품 현황 (UI-10, FR-H) ----
+
+#[tauri::command]
+pub fn medicine_list(db: State<'_, AppDb>) -> AppResult<Vec<Medicine>> {
+    with_db(&db, |c| medicines::list(c))
+}
+
+#[tauri::command]
+pub fn medicine_create(db: State<'_, AppDb>, input: MedicineInput) -> AppResult<Medicine> {
+    with_db(&db, |c| medicines::create(c, &input))
+}
+
+#[tauri::command]
+pub fn medicine_update(db: State<'_, AppDb>, id: i64, input: MedicineInput) -> AppResult<Medicine> {
+    with_db(&db, |c| medicines::update(c, id, &input))
+}
+
+#[tauri::command]
+pub fn medicine_delete(db: State<'_, AppDb>, id: i64) -> AppResult<()> {
+    with_db(&db, |c| medicines::delete(c, id))
+}
+
+#[tauri::command]
+pub fn medicine_export(db: State<'_, AppDb>, path: String) -> AppResult<usize> {
+    with_db(&db, |c| medicines::export(c, std::path::Path::new(&path)))
+}
+
+#[tauri::command]
+pub fn medicine_template(path: String) -> AppResult<()> {
+    medicines::template(std::path::Path::new(&path))
+}
+
+fn open_sheet(path: &str) -> AppResult<(roster_import::Sheet, String)> {
+    let path = PathBuf::from(path);
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    if !matches!(ext.as_deref(), Some("xlsx" | "xls" | "xlsm")) {
+        return Err(AppError::FileUnreadable);
+    }
+    let sheet = roster_import::read_file(&path)?;
+    Ok((sheet, roster_import::file_name_of(&path)))
+}
+
+#[tauri::command]
+pub fn med_import_open(imp: State<'_, MedImportState>, path: String) -> AppResult<MedOpened> {
+    let (sheet, name) = open_sheet(&path)?;
+    let (opened, session) = medicines::open(sheet, name);
+    *imp.0.lock().map_err(|_| AppError::Storage)? = Some(session);
+    Ok(opened)
+}
+
+#[tauri::command]
+pub fn med_import_preview(
+    db: State<'_, AppDb>,
+    imp: State<'_, MedImportState>,
+    mapping: MedMapping,
+) -> AppResult<MedPlan> {
+    let guard = imp.0.lock().map_err(|_| AppError::Storage)?;
+    let session = guard.as_ref().ok_or(AppError::NoImport)?;
+    with_db(&db, |c| medicines::plan(c, session, &mapping))
+}
+
+#[tauri::command]
+pub fn med_import_commit(
+    db: State<'_, AppDb>,
+    imp: State<'_, MedImportState>,
+    mapping: MedMapping,
+    replace: bool,
+) -> AppResult<MedCommit> {
+    let mut guard = imp.0.lock().map_err(|_| AppError::Storage)?;
+    let session = guard.as_ref().ok_or(AppError::NoImport)?;
+    let r = with_db(&db, |c| medicines::commit(c, session, &mapping, replace))?;
+    *guard = None;
+    Ok(r)
+}
+
+#[tauri::command]
+pub fn med_import_cancel(imp: State<'_, MedImportState>) -> AppResult<()> {
+    *imp.0.lock().map_err(|_| AppError::Storage)? = None;
+    Ok(())
 }
