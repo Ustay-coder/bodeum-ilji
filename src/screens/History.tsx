@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, statusLabel, type History as H, type RecordRow } from "../api";
+import { api, seatLabel, statusLabel, studentMeta, type History as H, type RecordRow } from "../api";
 import { RecordPanel } from "../components/RecordPanel";
 import { CHEV_R, EmptyCard, ICON_PEN, Tags, type ShowToast } from "../components/Ui";
 import { WD, ampm } from "../time";
@@ -24,15 +24,23 @@ export function History(props: {
   }, [props.studentId, reload]);
 
   const months = useMemo(() => {
-    const out: { key: string; label: string; rows: RecordRow[] }[] = [];
+    // 지난 학년도(새 학년도 명부로 이어진 학생) 기록 앞에는 학년도 구분선을 넣는다 (FR-B07)
+    const out: { key: string; label: string; rows: RecordRow[]; year?: { label: string; seat: string } }[] = [];
     const thisYear = new Date().getFullYear();
+    const cur = h?.student.school_year;
+    let lastYear = cur;
     for (const r of h?.records ?? []) {
       const d = new Date(r.occurred_at);
-      const key = `${d.getFullYear()}-${d.getMonth()}`;
+      const sy = r.student.school_year;
+      const key = `${sy}-${d.getFullYear()}-${d.getMonth()}`;
       const label = d.getFullYear() === thisYear ? `${d.getMonth() + 1}월` : `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
       const last = out[out.length - 1];
       if (last && last.key === key) last.rows.push(r);
-      else out.push({ key, label, rows: [r] });
+      else {
+        const year = sy !== lastYear && sy !== cur ? { label: `${sy}학년도`, seat: seatLabel(r.student) } : undefined;
+        out.push({ key, label, rows: [r], year });
+      }
+      lastYear = sy;
     }
     return out;
   }, [h]);
@@ -66,6 +74,12 @@ export function History(props: {
       <div className="hhead">
         <h1 className="h1">{s.name}</h1>
         <span className="hmeta">
+          {h.past.length > 0 && <>{s.school_year}학년도 </>}
+          {studentMeta(s) && (
+            <>
+              {studentMeta(s)} <span className="sep">·</span>{" "}
+            </>
+          )}
           {s.status !== "enrolled" && (
             <>
               <span className="tag">{statusLabel(s.status)}</span>{" "}
@@ -80,7 +94,14 @@ export function History(props: {
       ) : (
         <div className="months">
           {months.map((m) => (
-            <section key={m.key} aria-label={m.label}>
+            <section key={m.key} aria-label={m.year ? `${m.year.label} ${m.label}` : m.label}>
+              {m.year && (
+                <div className="ydiv" role="separator">
+                  <span className="t">{m.year.label}</span>
+                  {m.year.seat && <span className="s">{m.year.seat}</span>}
+                  <span className="line" aria-hidden="true" />
+                </div>
+              )}
               <div className="mhead">
                 <span className="t">{m.label}</span>
                 <span className="n">{m.rows.length}건</span>

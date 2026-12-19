@@ -442,6 +442,21 @@ button.col.pick { appearance: none; border: 0; background: none; padding: 0; fon
 /* 03 확인·등록 */
 .h1 .num { color: var(--accent); font-variant-numeric: tabular-nums; }
 .regcard { border: 1px solid var(--line); border-radius: 16px; background: #fff; padding: 0 24px; }
+/* 새 학년도 명부: 작년 학생과 잇기 (FR-B07) */
+.linksum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 16px 0 18px; border-top: 1px solid var(--line); font-size: 15px; }
+.linksum b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.linksum b.acc { color: var(--accent); }
+.linksum .dot { color: #c9ccd8; }
+.linkask { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.linkask > p { margin: 0; padding: 0 4px; font-size: 15px; }
+.linklist { border: 1px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
+.linkrow { display: flex; align-items: center; gap: 16px; padding: 12px 20px; }
+.linkrow + .linkrow { border-top: 1px solid #eeeff3; }
+.linkrow .ln { flex: none; width: 160px; display: flex; flex-direction: column; font-size: 16px; }
+.linkrow .lc { margin-left: auto; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.linkrow .lc button { height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--field); background: #fff; font: inherit; font-size: 14px; color: var(--sub); cursor: pointer; white-space: nowrap; }
+.linkrow .lc button[aria-checked="true"] { border-color: var(--accent); background: #eeecf8; color: #2e2766; font-weight: 500; }
+.linkrow .lc button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .samecard { padding: 4px 24px 8px; }
 .samehead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 0 10px; font-size: 15px; }
 .samerow { display: flex; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
@@ -889,3 +904,28 @@ button.srow:first-child { border-top: 0; }
 
 /* 선택 입력 표시 (이름만 필수, 12-19) */
 .opt { font-style: normal; font-size: 12px; font-weight: 400; color: var(--faint); margin-left: 6px; }
+
+/* ① 반에서 고르기 (FR-B03): 학년·반은 묶인 단추 두 줄, 학생은 번호순 4열 */
+.classcard { display: flex; flex-direction: column; margin-top: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 8px 24px rgba(32, 35, 45, 0.05); }
+.cpick { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 14px; border-bottom: 1px solid #eeeff3; }
+.segrow { display: flex; align-items: center; gap: 14px; }
+.segrow .sl { flex: none; width: 30px; font-size: 14px; color: var(--muted); }
+.segrow .segs { flex: 1; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; }
+.segrow .segs button { flex: 1; height: 34px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 15px; color: var(--sub); font-variant-numeric: tabular-nums; cursor: pointer; }
+.segrow .segs button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 500; }
+.segrow .segs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cmeta { padding: 12px 10px 6px; font-size: 13px; color: var(--muted); }
+.cgrid { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px 4px; }
+.cgrid button { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; min-width: 0; }
+.cgrid button:hover, .cgrid button:focus-visible { background: #f4f3fb; outline: none; }
+.cgrid button[aria-selected="true"] { background: var(--accent-soft); }
+.cgrid .no { width: 20px; flex: none; text-align: right; font-size: 13px; color: #8a8e9b; font-variant-numeric: tabular-nums; }
+.cgrid .nm { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.addcard .ahname { flex: none; width: 200px; height: 40px; border: 1px solid transparent; border-radius: 8px; padding: 0 10px; margin-left: -10px; font: inherit; font-size: 17px; background: none; color: var(--text); }
+.addcard .ahname:hover { border-color: var(--field); }
+.addcard .ahname:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(85, 72, 168, 0.18); outline: none; background: #fff; }
+/* 학생 이력: 지난 학년도 구분선 (FR-B07) */
+.ydiv { display: flex; align-items: center; gap: 10px; margin: 8px 0 14px; font-size: 14px; }
+.ydiv .t { font-weight: 500; color: var(--text); }
+.ydiv .s { color: var(--muted); }
+.ydiv .line { flex: 1; height: 1px; background: var(--line); }

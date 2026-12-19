@@ -115,7 +115,7 @@ CREATE INDEX IF NOT EXISTS idx_record_action_action
 "#;
 
 /// 버전 순서대로의 마이그레이션. 한번 배포한 항목은 고치지 않고 뒤에 추가만 한다.
-const MIGRATIONS: &[fn(&Connection) -> rusqlite::Result<()>] = &[v1, v2];
+const MIGRATIONS: &[fn(&Connection) -> rusqlite::Result<()>] = &[v1, v2, v3];
 
 /// v2 (12-19 김지안: 이름만으로 등록): 학년·반·번호·성별을 비워도 되게 student를 다시 만든다.
 /// SQLite는 NOT NULL을 풀 수 없어 새 표로 옮긴다. 상담 기록의 학생 참조(id)는 그대로다.
@@ -146,6 +146,46 @@ CREATE INDEX idx_student_name ON student(school_year, name);
 
 fn v2(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(V2)
+}
+
+/// v3 (PRD v0.4 현장 보완, 12-19):
+/// - student.prev_id: 새 학년도 명부의 학생을 작년 학년도 학생과 잇는다 (FR-B07). 학생 이력이 이어진다.
+/// - medicine: 약품 현황 (FR-H). 이름+단위가 같으면 같은 약품.
+/// - import_batch, counseling_record.import_batch_id·import_key: 기존 기록 가져오기 (FR-I).
+///   묶음째 되돌리기와 같은 줄 다시 가져오기 막기에 쓴다.
+const V3: &str = r#"
+ALTER TABLE student ADD COLUMN prev_id INTEGER REFERENCES student(id);
+CREATE INDEX idx_student_prev ON student(prev_id) WHERE prev_id IS NOT NULL;
+CREATE INDEX idx_student_seat ON student(school_year, grade, class_no, number);
+
+CREATE TABLE medicine (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 50),
+  unit TEXT NOT NULL DEFAULT '' CHECK (length(unit) <= 10),
+  purchased INTEGER NOT NULL DEFAULT 0 CHECK (purchased BETWEEN 0 AND 999999),
+  on_hand INTEGER NOT NULL DEFAULT 0 CHECK (on_hand BETWEEN 0 AND 999999),
+  memo TEXT NOT NULL DEFAULT '' CHECK (length(memo) <= 200),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (name, unit)
+);
+
+CREATE TABLE import_batch (
+  id INTEGER PRIMARY KEY,
+  file_name TEXT NOT NULL,
+  record_count INTEGER NOT NULL,
+  student_count INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  undone_at INTEGER
+);
+ALTER TABLE counseling_record ADD COLUMN import_batch_id INTEGER REFERENCES import_batch(id);
+ALTER TABLE counseling_record ADD COLUMN import_key TEXT;
+CREATE INDEX idx_record_import_key ON counseling_record(import_key) WHERE import_key IS NOT NULL;
+CREATE INDEX idx_record_batch ON counseling_record(import_batch_id) WHERE import_batch_id IS NOT NULL;
+"#;
+
+fn v3(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(V3)
 }
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

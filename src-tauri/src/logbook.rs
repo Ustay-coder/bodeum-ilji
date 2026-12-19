@@ -266,19 +266,38 @@ pub fn purge_trash(conn: &Connection, now: i64) -> AppResult<usize> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct History {
     pub student: Student,
+    /// 이 학생과 지난 학년도에 이어진 학생의 기록까지 (최근 것부터). 기록마다 그때 학년·반·번호가 있다.
     pub records: Vec<RecordRow>,
+    /// 이어진 지난 학년도 학생 (가까운 해부터)
+    pub past: Vec<Student>,
 }
 
 pub fn student_history(conn: &Connection, student_id: i64) -> AppResult<History> {
     let student = students::get(conn, student_id)?;
+    let past_ids = students::past_ids(conn, student_id)?;
+    let ids: Vec<String> = std::iter::once(student_id)
+        .chain(past_ids.iter().copied())
+        .map(|i| i.to_string())
+        .collect();
     let records = select_rows(
         conn,
-        "r.deleted_at IS NULL AND r.student_id = ?1",
-        &[&student_id],
+        &format!(
+            "r.deleted_at IS NULL AND r.student_id IN ({})",
+            ids.join(",")
+        ),
+        &[],
         "r.occurred_at DESC, r.id DESC",
         SEARCH_LIMIT as i64,
     )?;
-    Ok(History { student, records })
+    let past = past_ids
+        .into_iter()
+        .map(|i| students::get(conn, i))
+        .collect::<AppResult<_>>()?;
+    Ok(History {
+        student,
+        records,
+        past,
+    })
 }
 
 // ---- 학생 명부 ----
@@ -649,12 +668,12 @@ mod tests {
 
         let r = roster(&c, 2026, false).unwrap();
         assert_eq!(r.len(), 2);
-        assert_eq!(r[0].student.name, "김하늘"); // 이름 가나다순
-        assert_eq!(r[1].count, 0);
-        assert_eq!(r[0].count, 1);
-        assert_eq!(r[0].last_at, Some(T));
-        assert_eq!(r[0].last_complaint.as_deref(), Some("두통"));
-        assert_eq!(r[0].chosung, "ㄱㅎㄴ");
+        assert_eq!(r[0].student.name, "박서준"); // 1학년 먼저
+        assert_eq!(r[0].count, 0);
+        assert_eq!(r[1].count, 1);
+        assert_eq!(r[1].last_at, Some(T));
+        assert_eq!(r[1].last_complaint.as_deref(), Some("두통"));
+        assert_eq!(r[1].chosung, "ㄱㅎㄴ");
         let out = roster(&c, 2026, true).unwrap();
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].student.status, Status::Transferred);

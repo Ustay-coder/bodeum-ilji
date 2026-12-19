@@ -166,6 +166,8 @@ pub fn run() {
             commands::record_restore,
             commands::trash_list,
             commands::student_history,
+            commands::class_list,
+            commands::class_students,
             commands::student_roster,
             commands::school_years,
             commands::export_xlsx,

@@ -57,26 +57,17 @@ pub fn import_open(imp: State<'_, ImportState>, path: String) -> AppResult<Opene
     Ok(opened)
 }
 
-#[derive(Serialize)]
-pub struct Preview {
-    pub will_register: usize,
-    /// 엑셀 안 동명이인과 붙인 이름 (확인·등록 화면에 보여 줌)
-    pub same: Vec<roster_import::SameName>,
-}
-
 #[tauri::command]
 pub fn import_preview(
+    db: State<'_, AppDb>,
     imp: State<'_, ImportState>,
     mapping: Mapping,
     school_year: i64,
-) -> AppResult<Preview> {
+) -> AppResult<roster_import::LinkPlan> {
     let guard = imp.0.lock().map_err(|_| AppError::Storage)?;
     let session = guard.as_ref().ok_or(AppError::NoImport)?;
-    let p = roster_import::students(session, &mapping, school_year)?;
-    Ok(Preview {
-        will_register: p.list.len(),
-        same: p.same,
-    })
+    let list = roster_import::students(session, &mapping, school_year)?;
+    with_db(&db, |c| Ok(roster_import::plan_links(c, &list)?.1))
 }
 
 #[tauri::command]
@@ -85,15 +76,16 @@ pub fn import_commit(
     imp: State<'_, ImportState>,
     mapping: Mapping,
     school_year: i64,
+    choices: Vec<roster_import::Choice>,
 ) -> AppResult<CommitResult> {
     let mut guard = imp.0.lock().map_err(|_| AppError::Storage)?;
     let session = guard.as_ref().ok_or(AppError::NoImport)?;
-    let list = roster_import::students(session, &mapping, school_year)?.list;
+    let list = roster_import::students(session, &mapping, school_year)?;
     if list.is_empty() {
         return Err(AppError::Validation { field: "rows" });
     }
     let result = with_db(&db, |c| {
-        let r = roster_import::commit(c, &list)?;
+        let r = roster_import::commit(c, &list, &choices)?;
         students::set_onboarded(c)?;
         Ok(r)
     })?;
@@ -232,6 +224,25 @@ pub fn record_restore(db: State<'_, AppDb>, id: i64) -> AppResult<()> {
 #[tauri::command]
 pub fn trash_list(db: State<'_, AppDb>) -> AppResult<Vec<RecordRow>> {
     with_db(&db, |c| logbook::trash_list(c))
+}
+
+// ---- 반에서 고르기 (UI-04 ①, FR-B03) ----
+
+#[tauri::command]
+pub fn class_list(db: State<'_, AppDb>, school_year: i64) -> AppResult<Vec<students::ClassCount>> {
+    with_db(&db, |c| students::classes(c, school_year))
+}
+
+#[tauri::command]
+pub fn class_students(
+    db: State<'_, AppDb>,
+    school_year: i64,
+    grade: i64,
+    class_no: i64,
+) -> AppResult<Vec<Student>> {
+    with_db(&db, |c| {
+        students::class_students(c, school_year, grade, class_no)
+    })
 }
 
 #[tauri::command]

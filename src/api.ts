@@ -42,8 +42,11 @@ export type Column = { index: number; letter: string; header: string; samples: s
 export type Opened = { file_name: string; row_count: number; columns: Column[]; suggested: Mapping };
 
 export type Sex = "F" | "M";
-/** same: 엑셀 안 동명이인. 줄 순서대로 구분 글자를 붙인 이름 (12-19 김지안) */
-export type ImportPreview = { will_register: number; same: { name: string; renamed: string[] }[] };
+/** 새 학년도 명부: 작년 학생과 잇기 (FR-B07). ask = 확인 화면에서 고를 학생 */
+export type LinkAsk = { key: number; student: StudentInput; candidates: Student[] };
+export type ImportPreview = { has_prev_year: boolean; linked: number; fresh: number; ask: LinkAsk[]; by_grade: [number, number][] };
+export type LinkChoice = { key: number; prev_id: number | null };
+export type ClassCount = { grade: number; class_no: number; count: number };
 /** 학년·반·번호·성별은 비워도 된다 (null). 이름만 필수. */
 export type StudentInput = {
   school_year: number;
@@ -105,7 +108,7 @@ export type Filter = {
 export type CategoryCount = { id: number; name: string; count: number };
 export type SearchResult = { items: RecordRow[]; total: number; by_category: CategoryCount[]; truncated: boolean };
 export type RecordEdit = Omit<NewRecord, "student_ids">;
-export type History = { student: Student; records: RecordRow[] };
+export type History = { student: Student; records: RecordRow[]; past: Student[] };
 export type RosterRow = { student: Student; chosung: string; count: number; last_at: number | null; last_complaint: string | null };
 export type YearCount = { school_year: number; enrolled: number; inactive: number };
 export type Status = Student["status"];
@@ -122,8 +125,11 @@ export const api = {
   importOpen: (path: string) => invoke<Opened>("import_open", { path }),
   importPreview: (mapping: Mapping, schoolYear: number) =>
     invoke<ImportPreview>("import_preview", { mapping, schoolYear }),
-  importCommit: (mapping: Mapping, schoolYear: number) =>
-    invoke<{ created: number; updated: number }>("import_commit", { mapping, schoolYear }),
+  importCommit: (mapping: Mapping, schoolYear: number, choices: LinkChoice[]) =>
+    invoke<{ created: number; updated: number; linked: number }>("import_commit", { mapping, schoolYear, choices }),
+  classList: (schoolYear: number) => invoke<ClassCount[]>("class_list", { schoolYear }),
+  classStudents: (schoolYear: number, grade: number, classNo: number) =>
+    invoke<Student[]>("class_students", { schoolYear, grade, classNo }),
   importCancel: () => invoke<void>("import_cancel"),
   studentCreate: (input: StudentInput) => invoke<Student>("student_create", { input }),
   onboardingDone: () => invoke<void>("onboarding_done"),

@@ -140,9 +140,11 @@ pub(crate) fn row_to_student_at(r: &rusqlite::Row<'_>, at: usize) -> rusqlite::R
 
 pub(crate) const COLUMNS: &str = "id, school_year, grade, class_no, number, name, sex, status";
 
-/// 이름 가나다순 (12-19 김지안: 학생은 이름만). p는 "s." 같은 표 이름 앞붙이
+/// 학년·반·번호 순, 번호가 빈 학생은 뒤에 이름순 (PRD v0.4). p는 "s." 같은 표 이름 앞붙이
 pub(crate) fn seat_order(p: &str) -> String {
-    format!("{p}name, {p}id")
+    format!(
+        "{p}grade IS NULL, {p}grade, {p}class_no IS NULL, {p}class_no, {p}number IS NULL, {p}number, {p}name, {p}id"
+    )
 }
 
 fn sex_db(s: Option<Sex>) -> Option<&'static str> {
@@ -203,19 +205,10 @@ fn ids(conn: &Connection, sql: &str, p: impl rusqlite::Params) -> AppResult<Vec<
 }
 
 /// 같은 학생으로 볼 기존 학생: 번호가 다 있으면 같은 자리.
-/// 이름만 있으면 그 학년도에 같은 이름 학생이 딱 한 명일 때 그 학생 (예전 번호가 있어도).
-/// 동명이인은 이름을 조금 다르게 적어 구분한다 (12-19).
-fn find_existing(conn: &Connection, s: &StudentInput) -> AppResult<Option<i64>> {
+/// 번호가 덜 갖춰졌으면 이름과 빈 칸까지 똑같은 학생 (PRD v0.4: 동명이인은 학년·반·번호로 구분).
+pub(crate) fn find_existing(conn: &Connection, s: &StudentInput) -> AppResult<Option<i64>> {
     if s.seat().is_some() {
         return find_seat(conn, s);
-    }
-    if s.grade.is_none() && s.class_no.is_none() && s.number.is_none() {
-        let ids = ids(
-            conn,
-            "SELECT id FROM student WHERE school_year = ?1 AND name = ?2 LIMIT 2",
-            (s.school_year, &s.name),
-        )?;
-        return Ok(if ids.len() == 1 { Some(ids[0]) } else { None });
     }
     find_same(conn, s)
 }
@@ -245,7 +238,8 @@ fn insert(conn: &Connection, s: &StudentInput, now: i64) -> AppResult<()> {
 /// - 번호가 비어 있는 행: 이름과 빈 칸까지 같은 학생이 한 명이면 그 학생.
 ///
 /// 맞춘 학생은 재학으로 되돌린다. 성별이 비어 있으면 원래 성별을 둔다.
-pub fn upsert(tx: &Transaction<'_>, s: &StudentInput, now: i64) -> AppResult<bool> {
+/// 돌려주는 값: (학생 id, 새로 만들었는지)
+pub fn upsert(tx: &Transaction<'_>, s: &StudentInput, now: i64) -> AppResult<(i64, bool)> {
     let found = match find_existing(tx, s)? {
         Some(id) => Some(id),
         None if s.seat().is_some() => find_nameonly(tx, s)?,
@@ -269,11 +263,11 @@ pub fn upsert(tx: &Transaction<'_>, s: &StudentInput, now: i64) -> AppResult<boo
                     id,
                 ),
             )?;
-            Ok(false)
+            Ok((id, false))
         }
         None => {
             insert(tx, s, now)?;
-            Ok(true)
+            Ok((tx.last_insert_rowid(), true))
         }
     }
 }
@@ -329,6 +323,80 @@ pub fn set_status(conn: &Connection, id: i64, status: Status) -> AppResult<Stude
         return Err(AppError::NotFound);
     }
     get(conn, id)
+}
+
+// ---- 새 학년도 잇기 (FR-B07), 반에서 고르기 (FR-B03) ----
+
+/// 올해 학생을 작년 학생과 잇는다. None이면 끊는다.
+pub fn set_prev(conn: &Connection, id: i64, prev_id: Option<i64>) -> AppResult<()> {
+    conn.execute(
+        "UPDATE student SET prev_id = ?1 WHERE id = ?2",
+        (prev_id, id),
+    )?;
+    Ok(())
+}
+
+/// 이 학생과 이어진 지난 학년도 학생들 (가까운 해부터). 고리가 생겨도 멈춘다.
+pub fn past_ids(conn: &Connection, id: i64) -> AppResult<Vec<i64>> {
+    let mut out: Vec<i64> = Vec::new();
+    let mut cur = id;
+    while out.len() < 20 {
+        let prev: Option<i64> = conn
+            .query_row("SELECT prev_id FROM student WHERE id = ?1", [cur], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .flatten();
+        match prev {
+            Some(p) if p != id && !out.contains(&p) => {
+                out.push(p);
+                cur = p;
+            }
+            _ => break,
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ClassCount {
+    pub grade: i64,
+    pub class_no: i64,
+    pub count: i64,
+}
+
+/// 재학생이 있는 학년·반 (반에서 고르기의 학년·반 단추)
+pub fn classes(conn: &Connection, school_year: i64) -> AppResult<Vec<ClassCount>> {
+    let mut stmt = conn.prepare(
+        "SELECT grade, class_no, count(*) FROM student
+         WHERE school_year = ?1 AND status = 'enrolled' AND grade IS NOT NULL AND class_no IS NOT NULL
+         GROUP BY grade, class_no ORDER BY grade, class_no",
+    )?;
+    let rows = stmt.query_map([school_year], |r| {
+        Ok(ClassCount {
+            grade: r.get(0)?,
+            class_no: r.get(1)?,
+            count: r.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// 한 반의 재학생 (번호순)
+pub fn class_students(
+    conn: &Connection,
+    school_year: i64,
+    grade: i64,
+    class_no: i64,
+) -> AppResult<Vec<Student>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {COLUMNS} FROM student
+         WHERE school_year = ?1 AND status = 'enrolled' AND grade = ?2 AND class_no = ?3
+         ORDER BY {}",
+        seat_order("")
+    ))?;
+    let rows = stmt.query_map((school_year, grade, class_no), row_to_student)?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 // ---- 앱 설정 (학교명, 첫 실행 안내를 마쳤는지) ----
@@ -438,21 +506,17 @@ pub(crate) mod tests {
             create(&c, &name_only("가상하늘")).unwrap_err(),
             AppError::DuplicateStudent { student_id: s.id }
         );
-        // 예전에 번호와 함께 등록한 학생도 이름만으로 같은 학생이 된다
-        let old = create(&c, &input(1, 1, 1, "가상가")).unwrap();
-        assert_eq!(
-            create(&c, &name_only("가상가")).unwrap_err(),
-            AppError::DuplicateStudent { student_id: old.id }
-        );
-        // 동명이인은 이름을 조금 다르게 적는다
-        assert!(create(&c, &name_only("가상하늘A")).is_ok());
-        // 명부는 이름 가나다순
+        // 번호가 있는 같은 이름 학생과는 다른 학생이다 (동명이인은 번호로 구분)
+        create(&c, &input(1, 1, 1, "가상가")).unwrap();
+        assert!(create(&c, &name_only("가상가")).is_ok());
+        assert!(create(&c, &input(1, 2, 1, "가상하늘")).is_ok());
+        // 명부는 학년·반·번호순, 번호가 빈 학생은 뒤에 이름순
         let names: Vec<_> = list(&c, 2026, false)
             .unwrap()
             .into_iter()
             .map(|s| s.name)
             .collect();
-        assert_eq!(names, ["가상가", "가상하늘", "가상하늘A"]);
+        assert_eq!(names, ["가상가", "가상하늘", "가상가", "가상하늘"]);
     }
 
     #[test]
@@ -520,6 +584,43 @@ pub(crate) mod tests {
             update(&c, b.id, &input(1, 1, 3, "나나")).unwrap().name,
             "나나"
         );
+    }
+
+    #[test]
+    fn classes_and_class_students_in_seat_order() {
+        let c = db();
+        create(&c, &input(2, 3, 15, "다")).unwrap();
+        create(&c, &input(2, 3, 2, "라")).unwrap();
+        create(&c, &input(1, 1, 1, "가")).unwrap();
+        create(&c, &name_only("나")).unwrap();
+        let cl = classes(&c, 2026).unwrap();
+        assert_eq!(
+            cl.iter()
+                .map(|x| (x.grade, x.class_no, x.count))
+                .collect::<Vec<_>>(),
+            [(1, 1, 1), (2, 3, 2)]
+        );
+        let names: Vec<_> = class_students(&c, 2026, 2, 3)
+            .unwrap()
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
+        assert_eq!(names, ["라", "다"]);
+    }
+
+    #[test]
+    fn past_ids_follow_prev_links() {
+        let c = db();
+        let a = create(&c, &input(1, 1, 1, "가")).unwrap();
+        let mut next = input(2, 1, 1, "가");
+        next.school_year = 2027;
+        let b = create(&c, &next).unwrap();
+        set_prev(&c, b.id, Some(a.id)).unwrap();
+        assert_eq!(past_ids(&c, b.id).unwrap(), [a.id]);
+        assert!(past_ids(&c, a.id).unwrap().is_empty());
+        // 잘못 이어진 고리도 멈춘다
+        set_prev(&c, a.id, Some(b.id)).unwrap();
+        assert_eq!(past_ids(&c, b.id).unwrap(), [a.id]);
     }
 
     #[test]

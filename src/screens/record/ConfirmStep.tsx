@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Lookup } from "../../api";
+import { seatShort, type Lookup } from "../../api";
 import { PENCIL } from "../../components/Brand";
 import { StepFrame, type Form } from "./Record";
 
@@ -103,7 +103,7 @@ export function ConfirmStep(props: {
       <div className="ctable">
         {row(
           "학생",
-          form.students.map((s) => s.name).join(", "),
+          form.students.map((s) => (seatShort(s) ? `${s.name} (${seatShort(s)})` : s.name)).join(", "),
           0,
         )}
         <div className="crow">

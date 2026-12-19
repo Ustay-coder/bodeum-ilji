@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { api, currentSchoolYear, isAppError, type ImportPreview, type Mapping, type Opened } from "../api";
+import { api, currentSchoolYear, isAppError, seatLabel, type Field, type ImportPreview, type Mapping, type Opened } from "../api";
 import { Wordmark } from "../components/Brand";
 import { Steps } from "../components/Steps";
 import { StepFrame } from "./record/Record";
@@ -53,7 +53,7 @@ export function Import(props: {
           onBack={props.first ? props.onBack : close}
           onOpened={(o) => {
             setOpened(o);
-            setMapping(nameOnly(o.suggested.name));
+            setMapping(o.suggested);
             go(1);
           }}
           onSkip={props.onSkip}
@@ -177,7 +177,16 @@ function UploadStep(props: {
 
 // ---------- ② 이름 열 ----------
 
-const nameOnly = (col: number | null): Mapping => ({ grade: null, class_no: null, number: null, name: col, sex: null });
+// ---------- ② 열 확인 ----------
+
+/** 이름은 꼭, 학년·반·번호·성별은 있으면 (PRD v0.4) */
+const FIELDS: { key: Field; label: string }[] = [
+  { key: "grade", label: "학년" },
+  { key: "class_no", label: "반" },
+  { key: "number", label: "번호" },
+  { key: "name", label: "이름" },
+  { key: "sex", label: "성별" },
+];
 
 function MapStep(props: {
   dir: "fwd" | "bwd";
@@ -188,14 +197,22 @@ function MapStep(props: {
   onNext: () => void;
 }) {
   const { opened, mapping } = props;
-  const auto = mapping.name !== null && mapping.name === opened.suggested.name;
   const ok = mapping.name !== null;
+  const allAuto = ok && FIELDS.every((f) => mapping[f.key] === opened.suggested[f.key]);
+  const fieldOf = (col: number) => FIELDS.find((f) => mapping[f.key] === col)?.key ?? "";
+
+  function assign(col: number, field: Field | "") {
+    const next: Mapping = { ...mapping };
+    for (const f of FIELDS) if (next[f.key] === col) next[f.key] = null;
+    if (field) next[field] = col;
+    props.onChange(next);
+  }
 
   const latest = useRef({ ok, onNext: props.onNext });
   latest.current = { ok, onNext: props.onNext };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && latest.current.ok) {
+      if (e.key === "Enter" && (e.target as HTMLElement)?.tagName !== "SELECT" && latest.current.ok) {
         e.preventDefault();
         latest.current.onNext();
       }
@@ -205,14 +222,24 @@ function MapStep(props: {
   }, []);
 
   const rows = Math.max(...opened.columns.map((c) => c.samples.length), 0);
+  const missing = FIELDS.filter((f) => f.key !== "name" && mapping[f.key] === null).map((f) => f.label);
 
   return (
     <StepFrame
       dir={props.dir}
-      title={auto ? "이름 열을 찾았어요" : "이름이 있는 열을 골라 주세요"}
-      lead={auto ? "맞지 않으면 이름이 있는 열을 눌러 주세요" : "열을 누르면 그 열의 이름만 등록해요"}
+      title={allAuto ? "열을 자동으로 찾았어요" : "열을 확인해 주세요"}
+      lead="맨 위 이름이 맞는지만 봐 주세요. 누르면 바꿀 수 있어요"
       onBack={props.onBack}
       next={{ label: "맞아요, 다음", keys: "Enter", disabled: !ok, onClick: props.onNext }}
+      note={
+        !ok ? (
+          <span className="err2" role="alert">
+            이름 열을 골라 주세요
+          </span>
+        ) : missing.length > 0 ? (
+          <span className="muted small">{missing.join("·")} 열이 없으면 비워 두고 나중에 채워도 돼요</span>
+        ) : undefined
+      }
     >
       <div className="sheet">
         <div className="fname">
@@ -221,20 +248,24 @@ function MapStep(props: {
           </svg>
           {opened.file_name} · {opened.row_count}줄
         </div>
-        <div className="cols" role="radiogroup" aria-label="이름 열" style={{ gridTemplateColumns: `repeat(${opened.columns.length}, minmax(108px, 1fr))` }}>
+        <div className="cols" style={{ gridTemplateColumns: `repeat(${opened.columns.length}, minmax(108px, 1fr))` }}>
           {opened.columns.map((c) => {
-            const on = mapping.name === c.index;
+            const f = fieldOf(c.index);
             return (
-              <button
-                key={c.index}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                aria-label={`${c.letter}열${c.header ? ` ${c.header}` : ""}`}
-                className={`col pick ${on ? "on" : "unused"}`}
-                onClick={() => props.onChange(nameOnly(c.index))}
-              >
-                <span className="ctag">{on ? "이름" : ""}</span>
+              <div key={c.index} className={`col ${f ? "" : "unused"}`}>
+                <select
+                  className={f ? "" : "off"}
+                  value={f}
+                  aria-label={`${c.letter}열 쓰임`}
+                  onChange={(e) => assign(c.index, e.target.value as Field | "")}
+                >
+                  {FIELDS.map((x) => (
+                    <option key={x.key} value={x.key}>
+                      {x.label}
+                    </option>
+                  ))}
+                  <option value="">안 씀</option>
+                </select>
                 <span className="cell hd">
                   {c.letter}열{c.header ? ` · ${c.header}` : ""}
                 </span>
@@ -243,7 +274,7 @@ function MapStep(props: {
                     {c.samples[i] ?? ""}
                   </span>
                 ))}
-              </button>
+              </div>
             );
           })}
         </div>
@@ -277,6 +308,19 @@ function useCountUp(target: number | null, delay = 0, ms = 900): number {
   return v;
 }
 
+function GradeCount(props: { label: string; n: number | null; delay: number }) {
+  const v = useCountUp(props.n, props.delay);
+  return (
+    <div>
+      <span className="gl">{props.label}</span>
+      <span className="gv">
+        {v}
+        <small>명</small>
+      </span>
+    </div>
+  );
+}
+
 function ConfirmStep(props: {
   dir: "fwd" | "bwd";
   first: boolean;
@@ -289,12 +333,15 @@ function ConfirmStep(props: {
   const askYear = useMemo(() => new Date().getMonth() + 1 <= 2, []);
   const [year, setYear] = useState(askYear ? base + 1 : base);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [picks, setPicks] = useState<Record<number, number | null>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const total = useCountUp(preview?.will_register ?? null);
+  const count = preview ? preview.by_grade.reduce((a, [, n]) => a + n, 0) : 0;
+  const total = useCountUp(preview ? count : null);
 
   useEffect(() => {
     let alive = true;
+    setPicks({});
     api
       .importPreview(props.mapping, year)
       .then((p) => alive && setPreview(p))
@@ -304,17 +351,19 @@ function ConfirmStep(props: {
     };
   }, [props.mapping, year]);
 
-  const count = preview?.will_register ?? 0;
-  const same = preview?.same ?? [];
+  const ask = preview?.ask ?? [];
+  const unpicked = ask.filter((a) => !(a.key in picks)).length;
+  const ready = count > 0 && unpicked === 0 && !busy;
   const latest = useRef<() => void>(() => undefined);
   latest.current = () => void register();
 
   async function register() {
-    if (!count || busy) return;
+    if (!ready) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await api.importCommit(props.mapping, year);
+      const choices = ask.map((a) => ({ key: a.key, prev_id: picks[a.key] ?? null }));
+      const r = await api.importCommit(props.mapping, year, choices);
       props.onDone(r.created + r.updated);
     } catch {
       setError("등록하지 못했어요. 아무 학생도 바뀌지 않았어요. 다시 시도해 주세요.");
@@ -333,24 +382,38 @@ function ConfirmStep(props: {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // 학년 열이 있으면 학년별, 없으면 전체 한 칸
+  const grades = preview?.by_grade ?? [];
+  const cells: { label: string; n: number }[] = grades.some(([g]) => g > 0)
+    ? grades.map(([g, n]) => ({ label: g > 0 ? `${g}학년` : "학년 없음", n }))
+    : [{ label: "학생", n: count }];
+
   return (
     <StepFrame
       dir={props.dir}
       title={
         preview ? (
           <>
-            학생 <span className="num">{total}</span>명을 등록할게요
+            {preview.has_prev_year ? `${year}학년도 ` : ""}학생 <span className="num">{total}</span>명을 등록할게요
           </>
         ) : (
           "인원을 세고 있어요"
         )
       }
       onBack={props.onBack}
-      next={{ label: count ? `${count}명 등록` : "등록", keys: "Ctrl+Enter", disabled: !count || busy, onClick: () => void register() }}
-      note={error ? <span className="err2" role="alert">{error}</span> : undefined}
+      next={{ label: count ? `${count}명 등록` : "등록", keys: "Ctrl+Enter", disabled: !ready, onClick: () => void register() }}
+      note={
+        error ? (
+          <span className="err2" role="alert">
+            {error}
+          </span>
+        ) : unpicked > 0 ? (
+          <span className="muted small">같은 학생을 {unpicked}명 더 골라 주세요</span>
+        ) : undefined
+      }
     >
-      {askYear && (
-        <div className="regcard">
+      <div className="regcard">
+        {askYear && (
           <div className="yearq">
             <span>새 학년도 명부인가요?</span>
             <span className="seg3" role="group" aria-label="학년도">
@@ -362,23 +425,72 @@ function ConfirmStep(props: {
               </button>
             </span>
           </div>
-        </div>
-      )}
-      {same.length > 0 && (
-        <div className="regcard samecard" style={askYear ? { marginTop: 12 } : undefined}>
-          <div className="samehead">
-            같은 이름이 있어서 구분 글자를 붙였어요
-            <span className="muted small">학생 명부에서 이름을 바꿀 수 있어요</span>
+        )}
+        {preview && (
+          <div className="grades" aria-live="polite" style={{ gridTemplateColumns: `repeat(${Math.max(cells.length, 1)}, 1fr)` }}>
+            {cells.map((c, i) => (
+              <GradeCount key={c.label} label={c.label} n={c.n} delay={i * 60} />
+            ))}
           </div>
-          {same.slice(0, 5).map((x) => (
-            <div key={x.name} className="samerow">
-              <span className="sn">
-                {x.name} <span className="muted">{x.renamed.length}명</span>
-              </span>
-              <span className="sr">{x.renamed.join(", ")}</span>
-            </div>
-          ))}
-          {same.length > 5 && <div className="samerow muted small">그 밖에 {same.length - 5}개 이름</div>}
+        )}
+        {preview?.has_prev_year && (
+          <div className="linksum">
+            <span>
+              <span className="muted">작년 기록과 연결된 학생</span> <b>{preview.linked}명</b>
+            </span>
+            <span className="dot" aria-hidden="true">
+              ·
+            </span>
+            <span>
+              <span className="muted">새로 온 학생</span> <b>{preview.fresh}명</b>
+            </span>
+            {ask.length > 0 && (
+              <>
+                <span className="dot" aria-hidden="true">
+                  ·
+                </span>
+                <span>
+                  <span className="muted">직접 확인할 학생</span> <b className="acc">{ask.length}명</b>
+                </span>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {ask.length > 0 && (
+        <div className="linkask">
+          <p>작년에 같은 이름의 학생이 여러 명 있었어요. 같은 학생을 골라 주세요.</p>
+          <div className="linklist">
+            {ask.map((a) => (
+              <div key={a.key} className="linkrow">
+                <span className="ln">
+                  <span>{a.student.name}</span>
+                  <span className="muted small">올해 {seatLabel(a.student) || "번호 없음"}</span>
+                </span>
+                <span className="lc" role="radiogroup" aria-label={`${a.student.name} 작년 학생`}>
+                  {a.candidates.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={picks[a.key] === c.id}
+                      onClick={() => setPicks((p) => ({ ...p, [a.key]: c.id }))}
+                    >
+                      작년 {seatLabel(c) || "번호 없음"}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={a.key in picks && picks[a.key] === null}
+                    onClick={() => setPicks((p) => ({ ...p, [a.key]: null }))}
+                  >
+                    새 학생
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {preview && count === 0 && (
@@ -387,7 +499,7 @@ function ConfirmStep(props: {
         </p>
       )}
       {!props.first && (
-        <p className="helper">이미 있는 학생(같은 이름)은 새로 만들지 않아요. 상담 기록은 그대로 남아요.</p>
+        <p className="helper">같은 학년도·학년·반·번호 학생은 새로 만들지 않고 이름·성별만 바꿔요. 상담 기록은 그대로 남아요.</p>
       )}
     </StepFrame>
   );

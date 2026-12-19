@@ -10,7 +10,10 @@ use rusqlite::{Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 
 use crate::app_error::{AppError, AppResult};
-use crate::students::{Sex, StudentInput, clean_name, now_ms, upsert, validate};
+use crate::students::{
+    COLUMNS, Sex, Student, StudentInput, clean_name, find_existing, now_ms, row_to_student,
+    seat_order, set_prev, upsert, validate,
+};
 
 /// 한 파일에서 읽을 최대 행 수. 학교 한 곳 명부로 넉넉하다.
 const MAX_ROWS: usize = 5000;
@@ -293,116 +296,233 @@ pub fn open(sheet: Sheet, file_name: String) -> (Opened, Session) {
 
 // ---------- 등록 ----------
 
-/// 엑셀 안에서 이름이 겹친 학생들과 붙인 이름 (확인 화면에 보여 준다)
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct SameName {
-    pub name: String,
-    pub renamed: Vec<String>,
-}
-
-/// 등록할 학생 목록과 동명이인 처리 결과
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Planned {
-    pub list: Vec<StudentInput>,
-    pub same: Vec<SameName>,
-}
-
-/// 구분 글자: A..Z, 그다음 (27), (28) …
-fn suffix(i: usize) -> String {
-    if i < 26 {
-        ((b'A' + i as u8) as char).to_string()
-    } else {
-        format!("({})", i + 1)
-    }
-}
-
-/// 등록할 학생 목록: 이름 열만 읽는다 (12-19 김지안: 학생은 이름만, 학년·반·번호 개념 없앰).
-/// 이름이 없거나 맞지 않는 행은 조용히 건너뛴다. 같은 이름이 여러 줄이면 동명이인으로 보고
-/// 줄 순서대로 김민준A, 김민준B 처럼 구분 글자를 붙여 따로 등록한다 (12-19 김지안).
-/// 파일에 이미 있는 이름과 겹치는 구분 글자는 건너뛴다. 같은 파일을 다시 가져오면 같은 이름이 나와
-/// 기존 학생과 맞춰진다.
-pub fn students(session: &Session, mapping: &Mapping, school_year: i64) -> AppResult<Planned> {
-    let col = mapping
+/// 등록할 학생 목록 (PRD v0.4). 이름은 꼭 있어야 하고 학년·반·번호·성별은 열을 고르면 읽는다.
+/// 이름이 없거나 맞지 않는 행은 조용히 건너뛴다 (2026-12-18 결정: 따로 표시하지 않음).
+/// 같은 자리가 두 번 나오면 뒤의 것을 쓴다. 동명이인은 학년·반·번호로 구분한다.
+pub fn students(
+    session: &Session,
+    mapping: &Mapping,
+    school_year: i64,
+) -> AppResult<Vec<StudentInput>> {
+    let nm = mapping
         .name
         .ok_or(AppError::Validation { field: "mapping" })?;
-    let mut names = Vec::new();
+    let mut out: Vec<StudentInput> = Vec::new();
+    let mut seat_at: BTreeMap<(i64, i64, i64), usize> = BTreeMap::new();
     for row in session.sheet.rows.iter().skip(session.data_start) {
+        let get = |i: Option<usize>| i.and_then(|i| row.get(i)).map(String::as_str).unwrap_or("");
         let input = StudentInput {
             school_year,
-            grade: None,
-            class_no: None,
-            number: None,
-            name: clean_name(row.get(col).map(String::as_str).unwrap_or("")),
-            sex: None,
+            grade: parse_int(get(mapping.grade)).filter(|g| (1..=6).contains(g)),
+            class_no: parse_int(get(mapping.class_no)).filter(|c| (1..=30).contains(c)),
+            number: parse_int(get(mapping.number)).filter(|n| (1..=99).contains(n)),
+            name: clean_name(get(Some(nm))),
+            sex: parse_sex(get(mapping.sex)),
         };
-        if let Ok(valid) = validate(&input) {
-            names.push(valid.name);
-        }
-    }
-    let mut count: BTreeMap<&str, usize> = BTreeMap::new();
-    for n in &names {
-        *count.entry(n.as_str()).or_default() += 1;
-    }
-    let mut taken: BTreeSet<String> = names.iter().cloned().collect();
-    let mut same: Vec<SameName> = Vec::new();
-    let mut next: BTreeMap<String, usize> = BTreeMap::new();
-    let mut out = Vec::new();
-    for n in &names {
-        let name = if count[n.as_str()] > 1 {
-            let i = next.entry(n.clone()).or_default();
-            let renamed = loop {
-                let c = format!("{n}{}", suffix(*i));
-                *i += 1;
-                if !taken.contains(&c) {
-                    break c;
+        let Ok(valid) = validate(&input) else {
+            continue;
+        };
+        match valid.seat() {
+            Some(seat) => match seat_at.get(&seat) {
+                Some(&i) => out[i] = valid,
+                None => {
+                    seat_at.insert(seat, out.len());
+                    out.push(valid);
                 }
-            };
-            taken.insert(renamed.clone());
-            match same.iter_mut().find(|x| &x.name == n) {
-                Some(x) => x.renamed.push(renamed.clone()),
-                None => same.push(SameName {
-                    name: n.clone(),
-                    renamed: vec![renamed.clone()],
-                }),
+            },
+            None => {
+                if !out.contains(&valid) {
+                    out.push(valid);
+                }
             }
-            renamed
-        } else {
-            n.clone()
-        };
-        let input = StudentInput {
-            school_year,
-            grade: None,
-            class_no: None,
-            number: None,
-            name,
-            sex: None,
-        };
-        if let Ok(valid) = validate(&input) {
-            out.push(valid);
         }
     }
-    Ok(Planned { list: out, same })
+    Ok(out)
+}
+
+/// 새 학년도 명부: 작년 학생 가운데 같은 이름이고 학년이 하나 아래인 후보 (FR-B07)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Ask {
+    /// 등록 목록 안 위치
+    pub key: usize,
+    pub student: StudentInput,
+    pub candidates: Vec<Student>,
+}
+
+/// ③ 확인 화면에 보여 줄 잇기 결과
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LinkPlan {
+    /// 작년 학년도 명부가 있는지 (없으면 잇기 안내를 보이지 않음)
+    pub has_prev_year: bool,
+    pub linked: usize,
+    pub fresh: usize,
+    pub ask: Vec<Ask>,
+    /// 학년별 등록 인원 (학년 빈 칸은 0)
+    pub by_grade: Vec<(i64, usize)>,
+}
+
+/// 작년 학생과 잇기를 미리 정한다. 돌려주는 links[i]는 i번째 학생이 이어질 작년 학생.
+/// - 같은 이름 + 학년이 하나 아래(학년을 모르면 학년 상관없이)인 작년 학생이 한 명이면 자동으로 잇는다.
+/// - 여럿이거나 두 학생이 같은 작년 학생을 가리키면 확인 화면에서 고른다.
+/// - 이미 작년 학생과 이어진 올해 학생은 그대로 둔다.
+pub fn plan_links(
+    conn: &Connection,
+    list: &[StudentInput],
+) -> AppResult<(Vec<Option<i64>>, LinkPlan)> {
+    let mut by_grade: BTreeMap<i64, usize> = BTreeMap::new();
+    for s in list {
+        *by_grade.entry(s.grade.unwrap_or(0)).or_default() += 1;
+    }
+    let by_grade = by_grade.into_iter().collect();
+    let Some(year) = list.first().map(|s| s.school_year) else {
+        return Ok((
+            Vec::new(),
+            LinkPlan {
+                has_prev_year: false,
+                linked: 0,
+                fresh: 0,
+                ask: Vec::new(),
+                by_grade,
+            },
+        ));
+    };
+    let prev_year = year - 1;
+    let has_prev_year: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM student WHERE school_year = ?1)",
+        [prev_year],
+        |r| r.get(0),
+    )?;
+    let mut links: Vec<Option<i64>> = vec![None; list.len()];
+    if !has_prev_year {
+        let fresh = list.len();
+        return Ok((
+            links,
+            LinkPlan {
+                has_prev_year,
+                linked: 0,
+                fresh,
+                ask: Vec::new(),
+                by_grade,
+            },
+        ));
+    }
+    // 이미 다른 올해 학생과 이어진 작년 학생은 후보에서 뺀다
+    let taken: BTreeSet<i64> = {
+        let mut stmt = conn.prepare(
+            "SELECT prev_id FROM student WHERE school_year = ?1 AND prev_id IS NOT NULL",
+        )?;
+        let rows = stmt.query_map([year], |r| r.get(0))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    let mut cand_stmt = conn.prepare(&format!(
+        "SELECT {COLUMNS} FROM student WHERE school_year = ?1 AND name = ?2
+           AND (?3 IS NULL OR grade = ?3 - 1) ORDER BY {}",
+        seat_order("")
+    ))?;
+    let mut cands: Vec<Vec<Student>> = Vec::with_capacity(list.len());
+    let mut already: Vec<bool> = Vec::with_capacity(list.len());
+    for s in list {
+        let linked_now = existing_prev(conn, s)?;
+        already.push(linked_now.is_some());
+        let rows = cand_stmt.query_map((prev_year, &s.name, s.grade), row_to_student)?;
+        let c: Vec<Student> = rows
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .filter(|c| !taken.contains(&c.id) || Some(c.id) == linked_now)
+            .collect();
+        cands.push(c);
+    }
+    // 자동으로 이을 후보가 둘 이상의 올해 학생에게 겹치면 둘 다 묻는다
+    let mut claim: BTreeMap<i64, usize> = BTreeMap::new();
+    for (i, c) in cands.iter().enumerate() {
+        if !already[i] && c.len() == 1 {
+            *claim.entry(c[0].id).or_default() += 1;
+        }
+    }
+    let (mut linked, mut fresh, mut ask) = (0, 0, Vec::new());
+    for (i, c) in cands.into_iter().enumerate() {
+        if already[i] {
+            linked += 1;
+            continue;
+        }
+        match c.len() {
+            0 => fresh += 1,
+            1 if claim[&c[0].id] == 1 => {
+                links[i] = Some(c[0].id);
+                linked += 1;
+            }
+            _ => ask.push(Ask {
+                key: i,
+                student: list[i].clone(),
+                candidates: c,
+            }),
+        }
+    }
+    Ok((
+        links,
+        LinkPlan {
+            has_prev_year,
+            linked,
+            fresh,
+            ask,
+            by_grade,
+        },
+    ))
+}
+
+/// 이 줄과 맞춰질 올해 학생이 이미 작년 학생과 이어져 있으면 그 작년 학생
+fn existing_prev(conn: &Connection, s: &StudentInput) -> AppResult<Option<i64>> {
+    Ok(match find_existing(conn, s)? {
+        Some(id) => conn.query_row("SELECT prev_id FROM student WHERE id = ?1", [id], |r| {
+            r.get(0)
+        })?,
+        None => None,
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct CommitResult {
     pub created: usize,
     pub updated: usize,
+    pub linked: usize,
 }
 
-/// 한 트랜잭션으로 등록한다. 중간에 실패하면 아무것도 바뀌지 않는다.
-pub fn commit(conn: &mut Connection, list: &[StudentInput]) -> AppResult<CommitResult> {
+/// 확인 화면에서 고른 것: key번째 학생을 prev_id 작년 학생과 잇는다 (None = 새 학생)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Choice {
+    pub key: usize,
+    pub prev_id: Option<i64>,
+}
+
+/// 한 트랜잭션으로 등록하고 작년 학생과 잇는다. 중간에 실패하면 아무것도 바뀌지 않는다.
+pub fn commit(
+    conn: &mut Connection,
+    list: &[StudentInput],
+    choices: &[Choice],
+) -> AppResult<CommitResult> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let (mut links, _) = plan_links(&tx, list)?;
+    for c in choices {
+        if let Some(slot) = links.get_mut(c.key) {
+            *slot = c.prev_id;
+        }
+    }
     let now = now_ms();
     let mut r = CommitResult {
         created: 0,
         updated: 0,
+        linked: 0,
     };
-    for s in list {
-        if upsert(&tx, s, now)? {
+    for (i, s) in list.iter().enumerate() {
+        let (id, created) = upsert(&tx, s, now)?;
+        if created {
             r.created += 1;
         } else {
             r.updated += 1;
+        }
+        if let Some(prev) = links.get(i).copied().flatten() {
+            set_prev(&tx, id, Some(prev))?;
+            r.linked += 1;
         }
     }
     tx.commit()?;
@@ -511,15 +631,15 @@ mod tests {
     }
 
     #[test]
-    fn reads_only_names_from_a_full_roster() {
+    fn reads_seats_and_sex_from_a_full_roster() {
         let (opened, session) = open(neis_like(), "x".into());
-        let rows = students(&session, &opened.suggested, 2026).unwrap().list;
+        let rows = students(&session, &opened.suggested, 2026).unwrap();
         let names: Vec<_> = rows.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["가상하늘", "가상현", "가상예린", "번호없음"]);
-        assert!(
-            rows.iter().all(|r| r.seat().is_none() && r.sex.is_none()),
-            "이름만 읽는다"
-        );
+        assert_eq!(rows[0].seat(), Some((2, 3, 15)));
+        assert_eq!(rows[1].sex, Some(Sex::M));
+        assert_eq!(rows[2].seat(), Some((2, 3, 17)), "2.0도 2학년");
+        assert_eq!((rows[3].grade, rows[3].number), (Some(2), None));
     }
 
     #[test]
@@ -528,70 +648,116 @@ mod tests {
         let (opened, session) = open(s, "x".into());
         assert_eq!(opened.suggested.name, Some(0));
         let p = students(&session, &opened.suggested, 2026).unwrap();
-        assert_eq!(p.list.len(), 3, "빈 줄은 건너뜀");
-        assert!(p.same.is_empty());
+        assert_eq!(p.len(), 3, "빈 줄은 건너뜀");
 
         // 두 번 가져와도 늘지 않는다 (AC-07)
         let mut c = db();
         assert_eq!(
-            commit(&mut c, &p.list).unwrap(),
+            commit(&mut c, &p, &[]).unwrap(),
             CommitResult {
                 created: 3,
-                updated: 0
+                updated: 0,
+                linked: 0
             }
         );
         assert_eq!(
-            commit(&mut c, &p.list).unwrap(),
+            commit(&mut c, &p, &[]).unwrap(),
             CommitResult {
                 created: 0,
-                updated: 3
+                updated: 3,
+                linked: 0
             }
         );
         assert_eq!(list(&c, 2026, true).unwrap().len(), 3);
     }
 
     #[test]
-    fn same_names_in_a_file_get_letters_and_stay_separate() {
-        // 엑셀 안 동명이인은 줄 순서대로 A, B… 를 붙여 따로 등록 (12-19 김지안)
+    fn same_names_in_a_file_are_kept_apart_by_seat() {
         let s = sheet(&[
-            &["이름"],
-            &["가상민준"],
-            &["가상현"],
-            &["가상민준"],
-            &["가상민준A"],
-            &["가상민준"],
+            &["학년", "반", "번호", "이름"],
+            &["1", "1", "3", "가상민준"],
+            &["1", "2", "3", "가상민준"],
+            &["1", "2", "3", "가상민준"],
         ]);
         let (opened, session) = open(s, "x".into());
         let p = students(&session, &opened.suggested, 2026).unwrap();
-        let names: Vec<_> = p.list.iter().map(|r| r.name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["가상민준B", "가상현", "가상민준C", "가상민준A", "가상민준D"],
-            "파일에 이미 있는 가상민준A는 건너뜀"
-        );
-        assert_eq!(
-            p.same,
-            [SameName {
-                name: "가상민준".into(),
-                renamed: vec!["가상민준B".into(), "가상민준C".into(), "가상민준D".into()],
-            }]
-        );
-        // 같은 파일을 다시 가져오면 같은 학생들과 맞춰진다
+        assert_eq!(p.len(), 2, "같은 자리는 한 명");
         let mut c = db();
+        assert_eq!(commit(&mut c, &p, &[]).unwrap().created, 2);
+    }
+
+    fn year_input(year: i64, g: i64, cl: i64, n: i64, name: &str) -> StudentInput {
+        let mut s = input(g, cl, n, name);
+        s.school_year = year;
+        s
+    }
+
+    #[test]
+    fn new_school_year_links_last_year_students() {
+        let mut c = db();
+        let a = create(&c, &year_input(2026, 2, 3, 15, "가상하늘")).unwrap();
+        create(&c, &year_input(2026, 2, 1, 1, "가상별")).unwrap();
+        let b2 = create(&c, &year_input(2026, 2, 2, 2, "가상별")).unwrap();
+        create(&c, &year_input(2026, 5, 1, 1, "가상현")).unwrap();
+        let list = vec![
+            year_input(2027, 3, 1, 8, "가상하늘"), // 한 명 → 자동
+            year_input(2027, 3, 2, 4, "가상별"),   // 두 명 → 물음
+            year_input(2027, 3, 4, 1, "가상현"),   // 작년 5학년뿐 → 새 학생
+            year_input(2027, 1, 1, 1, "가상새"),   // 새로 온 학생
+        ];
+        let (links, plan) = plan_links(&c, &list).unwrap();
+        assert!(plan.has_prev_year);
+        assert_eq!((plan.linked, plan.fresh, plan.ask.len()), (1, 2, 1));
+        assert_eq!(links[0], Some(a.id));
+        assert_eq!(plan.ask[0].key, 1);
+        assert_eq!(plan.ask[0].candidates.len(), 2);
+        assert_eq!(plan.by_grade, vec![(1, 1), (3, 3)]);
+
+        let r = commit(
+            &mut c,
+            &list,
+            &[Choice {
+                key: 1,
+                prev_id: Some(b2.id),
+            }],
+        )
+        .unwrap();
         assert_eq!(
-            commit(&mut c, &p.list).unwrap(),
+            r,
             CommitResult {
-                created: 5,
-                updated: 0
+                created: 4,
+                updated: 0,
+                linked: 2
             }
         );
-        assert_eq!(
-            commit(&mut c, &p.list).unwrap(),
-            CommitResult {
-                created: 0,
-                updated: 5
-            }
-        );
+        let now = crate::students::list(&c, 2027, true).unwrap();
+        let star = now.iter().find(|s| s.name == "가상별").unwrap();
+        assert_eq!(crate::students::past_ids(&c, star.id).unwrap(), [b2.id]);
+
+        // 같은 파일을 다시 가져와도 잇기는 그대로, 더 묻지 않는다
+        let (_, again) = plan_links(&c, &list).unwrap();
+        assert_eq!((again.linked, again.ask.len()), (2, 0));
+    }
+
+    #[test]
+    fn two_students_claiming_one_last_year_student_are_asked() {
+        let c = db();
+        create(&c, &year_input(2026, 1, 1, 1, "가상하늘")).unwrap();
+        let list = vec![
+            year_input(2027, 2, 1, 1, "가상하늘"),
+            year_input(2027, 2, 2, 1, "가상하늘"),
+        ];
+        let (links, plan) = plan_links(&c, &list).unwrap();
+        assert_eq!(links, [None, None]);
+        assert_eq!(plan.ask.len(), 2);
+    }
+
+    #[test]
+    fn first_school_year_has_nothing_to_link() {
+        let c = db();
+        let (_, plan) = plan_links(&c, &[year_input(2026, 1, 1, 1, "가")]).unwrap();
+        assert!(!plan.has_prev_year);
+        assert_eq!((plan.linked, plan.fresh), (0, 1));
     }
 
     #[test]
@@ -615,16 +781,17 @@ mod tests {
 
     #[test]
     fn import_matches_students_added_by_hand() {
-        // 명부 없이 시작해 바로 추가한 학생(예전 번호가 있어도)은 같은 이름이면 새로 만들지 않는다 (AC-08)
+        // 명부 없이 시작해 바로 추가한 학생은 같은 자리면 새로 만들지 않는다 (AC-08)
         let mut c = db();
         let before = create(&c, &input(2, 3, 15, "가상하늘")).unwrap();
         let (opened, session) = open(neis_like(), "x".into());
-        let rows = students(&session, &opened.suggested, 2026).unwrap().list;
+        let rows = students(&session, &opened.suggested, 2026).unwrap();
         assert_eq!(
-            commit(&mut c, &rows).unwrap(),
+            commit(&mut c, &rows, &[]).unwrap(),
             CommitResult {
                 created: 3,
-                updated: 1
+                updated: 1,
+                linked: 0
             }
         );
         let all = list(&c, 2026, true).unwrap();

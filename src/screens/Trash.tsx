@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type RecordRow } from "../api";
+import { api, seatLabel, type RecordRow } from "../api";
 import { EmptyCard, Tags, TRASH, UNDO, type ShowToast } from "../components/Ui";
 import { md } from "../time";
 
@@ -67,6 +67,7 @@ export function Trash(props: { toast: ShowToast }) {
                 <span className="tm2">
                   <span className="l1">
                     <span className="nm">{r.student.name}</span>
+                    <span className="muted">{seatLabel(r.student)}</span>
                   </span>
                   <span className="l2">
                     {md(r.occurred_at)} 상담
