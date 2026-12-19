@@ -62,6 +62,8 @@ pub struct Preview {
     pub will_register: usize,
     /// 1~6학년 인원 (확인·등록 화면의 학년별 숫자)
     pub by_grade: [usize; 6],
+    /// 학년이 비어 있는 인원
+    pub no_grade: usize,
 }
 
 #[tauri::command]
@@ -74,14 +76,17 @@ pub fn import_preview(
     let session = guard.as_ref().ok_or(AppError::NoImport)?;
     let list = roster_import::students(session, &mapping, school_year)?;
     let mut by_grade = [0usize; 6];
+    let mut no_grade = 0;
     for s in &list {
-        if (1..=6).contains(&s.grade) {
-            by_grade[(s.grade - 1) as usize] += 1;
+        match s.grade {
+            Some(g @ 1..=6) => by_grade[(g - 1) as usize] += 1,
+            _ => no_grade += 1,
         }
     }
     Ok(Preview {
         will_register: list.len(),
         by_grade,
+        no_grade,
     })
 }
 

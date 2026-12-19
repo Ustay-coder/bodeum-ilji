@@ -115,7 +115,38 @@ CREATE INDEX IF NOT EXISTS idx_record_action_action
 "#;
 
 /// 버전 순서대로의 마이그레이션. 한번 배포한 항목은 고치지 않고 뒤에 추가만 한다.
-const MIGRATIONS: &[fn(&Connection) -> rusqlite::Result<()>] = &[v1];
+const MIGRATIONS: &[fn(&Connection) -> rusqlite::Result<()>] = &[v1, v2];
+
+/// v2 (12-19 김지안: 이름만으로 등록): 학년·반·번호·성별을 비워도 되게 student를 다시 만든다.
+/// SQLite는 NOT NULL을 풀 수 없어 새 표로 옮긴다. 상담 기록의 학생 참조(id)는 그대로다.
+/// 바깥 키 검사는 migrate가 끄고 옮긴 뒤 foreign_key_check로 확인한다 (SQLite 표 바꾸기 절차).
+const V2: &str = r#"
+CREATE TABLE student_v2 (
+  id INTEGER PRIMARY KEY,
+  school_year INTEGER NOT NULL CHECK (school_year BETWEEN 2000 AND 2100),
+  grade INTEGER CHECK (grade BETWEEN 1 AND 6),
+  class_no INTEGER CHECK (class_no BETWEEN 1 AND 30),
+  number INTEGER CHECK (number BETWEEN 1 AND 99),
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 30),
+  name_chosung TEXT NOT NULL,
+  sex TEXT CHECK (sex IN ('F','M')),
+  status TEXT NOT NULL DEFAULT 'enrolled'
+    CHECK (status IN ('enrolled','transferred','graduated')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (school_year, grade, class_no, number)
+);
+INSERT INTO student_v2 (id, school_year, grade, class_no, number, name, name_chosung, sex, status, created_at, updated_at)
+  SELECT id, school_year, grade, class_no, number, name, name_chosung, sex, status, created_at, updated_at FROM student;
+DROP TABLE student;
+ALTER TABLE student_v2 RENAME TO student;
+CREATE INDEX idx_student_chosung ON student(school_year, status, name_chosung);
+CREATE INDEX idx_student_name ON student(school_year, name);
+"#;
+
+fn v2(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(V2)
+}
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -149,15 +180,35 @@ pub fn migrate(conn: &mut Connection) -> Result<(), OpenError> {
     if current == LATEST_VERSION {
         return Ok(());
     }
-    let tx = conn
-        .transaction_with_behavior(TransactionBehavior::Immediate)
+    // 표를 새로 만들어 옮기는 단계가 있어 바깥 키 검사를 잠깐 끈다 (트랜잭션 밖에서만 바뀜).
+    // 옮긴 뒤 foreign_key_check가 비어 있어야 커밋한다.
+    let fk_on: bool = conn
+        .query_row("PRAGMA foreign_keys", [], |r| r.get(0))
         .map_err(|_| OpenError::Storage)?;
-    for (i, step) in MIGRATIONS.iter().enumerate().skip(current as usize) {
-        step(&tx).map_err(|_| OpenError::Storage)?;
-        tx.pragma_update(None, "user_version", i as i64 + 1)
+    conn.execute_batch("PRAGMA foreign_keys = OFF;")
+        .map_err(|_| OpenError::Storage)?;
+    let result = (|| {
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| OpenError::Storage)?;
+        for (i, step) in MIGRATIONS.iter().enumerate().skip(current as usize) {
+            step(&tx).map_err(|_| OpenError::Storage)?;
+            tx.pragma_update(None, "user_version", i as i64 + 1)
+                .map_err(|_| OpenError::Storage)?;
+        }
+        let broken: i64 = tx
+            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))
+            .map_err(|_| OpenError::Storage)?;
+        if broken > 0 {
+            return Err(OpenError::Storage);
+        }
+        tx.commit().map_err(|_| OpenError::Storage)
+    })();
+    if fk_on {
+        conn.execute_batch("PRAGMA foreign_keys = ON;")
             .map_err(|_| OpenError::Storage)?;
     }
-    tx.commit().map_err(|_| OpenError::Storage)
+    result
 }
 
 #[cfg(test)]
@@ -230,6 +281,39 @@ mod tests {
             .unwrap();
         assert_eq!(v, "보존");
         assert_eq!(user_version(&c).unwrap(), LATEST_VERSION);
+    }
+
+    #[test]
+    fn v1_database_with_records_upgrades_to_optional_seats() {
+        // S5~S8 설치 파일이 만든 v1 DB: 학생·상담 기록이 있는 상태에서 v2로 올린다
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        {
+            let tx = c.transaction().unwrap();
+            v1(&tx).unwrap();
+            tx.pragma_update(None, "user_version", 1).unwrap();
+            tx.commit().unwrap();
+        }
+        let sid = add_student(&c, 2, 3, 15).unwrap();
+        c.execute(
+            "INSERT INTO counseling_record (student_id, occurred_at, body, created_at, updated_at) VALUES (?1, 0, '내용', 0, 0)",
+            [sid],
+        )
+        .unwrap();
+        assert!(c.execute("INSERT INTO student (school_year, name, name_chosung, created_at, updated_at) VALUES (2026, '가', 'ㄱ', 0, 0)", []).is_err());
+
+        migrate(&mut c).unwrap();
+        assert_eq!(user_version(&c).unwrap(), LATEST_VERSION);
+        let (n, g): (i64, i64) = c
+            .query_row("SELECT count(*), max(s.grade) FROM counseling_record r JOIN student s ON s.id = r.student_id", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!((n, g), (1, 2), "기록과 학생 연결이 그대로");
+        // 이제 이름만으로 넣을 수 있고, 바깥 키 검사도 그대로 살아 있다
+        c.execute("INSERT INTO student (school_year, name, name_chosung, created_at, updated_at) VALUES (2026, '가', 'ㄱ', 0, 0)", []).unwrap();
+        assert!(c.execute("INSERT INTO counseling_record (student_id, occurred_at, body, created_at, updated_at) VALUES (999, 0, '내용', 0, 0)", []).is_err());
+        assert!(add_student(&c, 2, 3, 15).is_err(), "같은 자리는 여전히 한 명");
+        let fk_problems: i64 = c.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0)).unwrap();
+        assert_eq!(fk_problems, 0);
     }
 
     #[test]

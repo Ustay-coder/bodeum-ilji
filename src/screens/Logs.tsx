@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type Filter, type Lookup, type RecordRow, type SearchResult } from "../api";
+import { api, seatShort, type Filter, type Lookup, type RecordRow, type SearchResult } from "../api";
 import { Kbd } from "../components/Brand";
 import { ExportDialog } from "../components/ExportDialog";
 import { RecordPanel } from "../components/RecordPanel";
@@ -319,7 +319,7 @@ export function Logs(props: {
                     <span className="tm">{hm(r.occurred_at)}</span>
                     <span className="who">
                       <span className="st">
-                        {r.student.grade}-{r.student.class_no}-{r.student.number}
+                        {seatShort(r.student)}
                       </span>
                       <span className="nm">{r.student.name}</span>
                     </span>

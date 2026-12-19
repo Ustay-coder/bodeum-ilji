@@ -309,7 +309,8 @@ pub fn roster(conn: &Connection, school_year: i64, inactive: bool) -> AppResult<
               ORDER BY r.occurred_at DESC LIMIT 1)
          FROM student s
          WHERE s.school_year = ?1 AND ((?2 = 0 AND s.status = 'enrolled') OR (?2 = 1 AND s.status <> 'enrolled'))
-         ORDER BY s.grade, s.class_no, s.number"
+         ORDER BY {}",
+        crate::students::seat_order("s.")
     ))?;
     let rows = stmt.query_map((school_year, inactive as i64), |r| {
         let student = row_to_student(r)?;

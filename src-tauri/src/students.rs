@@ -19,8 +19,12 @@ impl Sex {
             Sex::M => "M",
         }
     }
-    fn from_db(s: &str) -> Sex {
-        if s == "M" { Sex::M } else { Sex::F }
+    fn from_db(s: Option<String>) -> Option<Sex> {
+        match s.as_deref() {
+            Some("M") => Some(Sex::M),
+            Some("F") => Some(Sex::F),
+            _ => None,
+        }
     }
 }
 
@@ -52,22 +56,34 @@ impl Status {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StudentInput {
     pub school_year: i64,
-    pub grade: i64,
-    pub class_no: i64,
-    pub number: i64,
+    /// 학년·반·번호·성별은 비워도 된다 (12-19 김지안: 이름만으로 등록)
+    #[serde(default)]
+    pub grade: Option<i64>,
+    #[serde(default)]
+    pub class_no: Option<i64>,
+    #[serde(default)]
+    pub number: Option<i64>,
     pub name: String,
-    pub sex: Sex,
+    #[serde(default)]
+    pub sex: Option<Sex>,
+}
+
+impl StudentInput {
+    /// 학년·반·번호가 모두 있으면 그 자리
+    pub(crate) fn seat(&self) -> Option<(i64, i64, i64)> {
+        Some((self.grade?, self.class_no?, self.number?))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Student {
     pub id: i64,
     pub school_year: i64,
-    pub grade: i64,
-    pub class_no: i64,
-    pub number: i64,
+    pub grade: Option<i64>,
+    pub class_no: Option<i64>,
+    pub number: Option<i64>,
     pub name: String,
-    pub sex: Sex,
+    pub sex: Option<Sex>,
     pub status: Status,
 }
 
@@ -87,9 +103,9 @@ pub fn validate(input: &StudentInput) -> AppResult<StudentInput> {
     let name = clean_name(&input.name);
     let checks: [(&'static str, bool); 5] = [
         ("school_year", (2000..=2100).contains(&input.school_year)),
-        ("grade", (1..=6).contains(&input.grade)),
-        ("class_no", (1..=30).contains(&input.class_no)),
-        ("number", (1..=99).contains(&input.number)),
+        ("grade", input.grade.is_none_or(|g| (1..=6).contains(&g))),
+        ("class_no", input.class_no.is_none_or(|c| (1..=30).contains(&c))),
+        ("number", input.number.is_none_or(|n| (1..=99).contains(&n))),
         ("name", (1..=30).contains(&name.chars().count())),
     ];
     if let Some((field, _)) = checks.iter().find(|(_, ok)| !ok) {
@@ -114,12 +130,23 @@ pub(crate) fn row_to_student_at(r: &rusqlite::Row<'_>, at: usize) -> rusqlite::R
         class_no: r.get(at + 3)?,
         number: r.get(at + 4)?,
         name: r.get(at + 5)?,
-        sex: Sex::from_db(&r.get::<_, String>(at + 6)?),
+        sex: Sex::from_db(r.get(at + 6)?),
         status: Status::from_db(&r.get::<_, String>(at + 7)?),
     })
 }
 
 pub(crate) const COLUMNS: &str = "id, school_year, grade, class_no, number, name, sex, status";
+
+/// 학년·반·번호 순, 빈 칸은 뒤로, 그다음 이름 순. p는 "s." 같은 표 이름 앞붙이
+pub(crate) fn seat_order(p: &str) -> String {
+    format!(
+        "{p}grade IS NULL, {p}grade, {p}class_no IS NULL, {p}class_no, {p}number IS NULL, {p}number, {p}name"
+    )
+}
+
+fn sex_db(s: Option<Sex>) -> Option<&'static str> {
+    s.map(Sex::as_str)
+}
 
 pub fn get(conn: &Connection, id: i64) -> AppResult<Student> {
     conn.query_row(
@@ -132,47 +159,95 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<Student> {
 }
 
 fn find_seat(conn: &Connection, s: &StudentInput) -> AppResult<Option<i64>> {
+    let Some((g, c, n)) = s.seat() else {
+        return Ok(None);
+    };
     Ok(conn
         .query_row(
             "SELECT id FROM student WHERE school_year = ?1 AND grade = ?2 AND class_no = ?3 AND number = ?4",
-            (s.school_year, s.grade, s.class_no, s.number),
+            (s.school_year, g, c, n),
             |r| r.get(0),
         )
         .optional()?)
 }
 
+/// 번호가 다 갖춰지지 않은 학생: 같은 학년도에 이름과 학년·반·번호(빈 칸 포함)가 똑같은 학생이
+/// 딱 한 명이면 그 학생
+fn find_same(conn: &Connection, s: &StudentInput) -> AppResult<Option<i64>> {
+    let ids = ids(
+        conn,
+        "SELECT id FROM student WHERE school_year = ?1 AND name = ?2
+           AND grade IS ?3 AND class_no IS ?4 AND number IS ?5 LIMIT 2",
+        (s.school_year, &s.name, s.grade, s.class_no, s.number),
+    )?;
+    Ok(if ids.len() == 1 { Some(ids[0]) } else { None })
+}
+
+/// 이름만 있는 학생(학년·반·번호 모두 빈 칸) 가운데 같은 이름이 딱 한 명이면 그 학생.
+/// 나중에 번호가 있는 명부를 가져오면 이 학생에게 번호를 채운다.
+fn find_nameonly(conn: &Connection, s: &StudentInput) -> AppResult<Option<i64>> {
+    let ids = ids(
+        conn,
+        "SELECT id FROM student WHERE school_year = ?1 AND name = ?2
+           AND grade IS NULL AND class_no IS NULL AND number IS NULL LIMIT 2",
+        (s.school_year, &s.name),
+    )?;
+    Ok(if ids.len() == 1 { Some(ids[0]) } else { None })
+}
+
+fn ids(conn: &Connection, sql: &str, p: impl rusqlite::Params) -> AppResult<Vec<i64>> {
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map(p, |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// 같은 학생으로 볼 기존 학생: 번호가 다 있으면 같은 자리, 아니면 이름과 빈 칸까지 같은 학생
+fn find_existing(conn: &Connection, s: &StudentInput) -> AppResult<Option<i64>> {
+    if s.seat().is_some() { find_seat(conn, s) } else { find_same(conn, s) }
+}
+
 /// 한 명 추가 (UI-04 ① 바로 추가, 명부 한 명씩 추가). 같은 자리 학생이 있으면 DUPLICATE_STUDENT.
 pub fn create(conn: &Connection, input: &StudentInput) -> AppResult<Student> {
     let s = validate(input)?;
-    if let Some(id) = find_seat(conn, &s)? {
+    if let Some(id) = find_existing(conn, &s)? {
         return Err(AppError::DuplicateStudent { student_id: id });
     }
-    let now = now_ms();
-    conn.execute(
-        "INSERT INTO student (school_year, grade, class_no, number, name, name_chosung, sex, status, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'enrolled', ?8, ?8)",
-        (s.school_year, s.grade, s.class_no, s.number, &s.name, chosung(&s.name), s.sex.as_str(), now),
-    )?;
+    insert(conn, &s, now_ms())?;
     get(conn, conn.last_insert_rowid())
 }
 
-/// 가져오기용: 같은 자리 학생이 있으면 이름·성별만 갱신하고 재학으로 되돌린다 (T13, FR-B06).
-/// 돌려주는 값은 새로 만들었으면 true.
+fn insert(conn: &Connection, s: &StudentInput, now: i64) -> AppResult<()> {
+    conn.execute(
+        "INSERT INTO student (school_year, grade, class_no, number, name, name_chosung, sex, status, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'enrolled', ?8, ?8)",
+        (s.school_year, s.grade, s.class_no, s.number, &s.name, chosung(&s.name), sex_db(s.sex), now),
+    )?;
+    Ok(())
+}
+
+/// 가져오기용 (T13, FR-B06). 돌려주는 값은 새로 만들었으면 true.
+/// - 번호가 다 있는 행: 같은 자리 학생이면 이름·성별을 갱신, 없고 이름만 있는 같은 이름 학생이
+///   한 명이면 그 학생에게 번호를 채운다.
+/// - 번호가 비어 있는 행: 이름과 빈 칸까지 같은 학생이 한 명이면 그 학생.
+///
+/// 맞춘 학생은 재학으로 되돌린다. 성별이 비어 있으면 원래 성별을 둔다.
 pub fn upsert(tx: &Transaction<'_>, s: &StudentInput, now: i64) -> AppResult<bool> {
-    match find_seat(tx, s)? {
+    let found = match find_existing(tx, s)? {
+        Some(id) => Some(id),
+        None if s.seat().is_some() => find_nameonly(tx, s)?,
+        None => None,
+    };
+    match found {
         Some(id) => {
             tx.execute(
-                "UPDATE student SET name = ?1, name_chosung = ?2, sex = ?3, status = 'enrolled', updated_at = ?4 WHERE id = ?5",
-                (&s.name, chosung(&s.name), s.sex.as_str(), now, id),
+                "UPDATE student SET grade = ?1, class_no = ?2, number = ?3, name = ?4, name_chosung = ?5,
+                   sex = COALESCE(?6, sex), status = 'enrolled', updated_at = ?7 WHERE id = ?8",
+                (s.grade, s.class_no, s.number, &s.name, chosung(&s.name), sex_db(s.sex), now, id),
             )?;
             Ok(false)
         }
         None => {
-            tx.execute(
-                "INSERT INTO student (school_year, grade, class_no, number, name, name_chosung, sex, status, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'enrolled', ?8, ?8)",
-                (s.school_year, s.grade, s.class_no, s.number, &s.name, chosung(&s.name), s.sex.as_str(), now),
-            )?;
+            insert(tx, s, now)?;
             Ok(true)
         }
     }
@@ -186,7 +261,8 @@ pub fn list(
 ) -> AppResult<Vec<Student>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {COLUMNS} FROM student WHERE school_year = ?1 AND (?2 OR status = 'enrolled')
-         ORDER BY grade, class_no, number"
+         ORDER BY {}",
+        seat_order("")
     ))?;
     let rows = stmt.query_map((school_year, include_inactive), row_to_student)?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -195,7 +271,7 @@ pub fn list(
 pub fn update(conn: &Connection, id: i64, input: &StudentInput) -> AppResult<Student> {
     let s = validate(input)?;
     get(conn, id)?;
-    if let Some(other) = find_seat(conn, &s)? {
+    if let Some(other) = find_existing(conn, &s)? {
         if other != id {
             return Err(AppError::DuplicateStudent { student_id: other });
         }
@@ -210,7 +286,7 @@ pub fn update(conn: &Connection, id: i64, input: &StudentInput) -> AppResult<Stu
             s.number,
             &s.name,
             chosung(&s.name),
-            s.sex.as_str(),
+            sex_db(s.sex),
             now_ms(),
             id,
         ),
@@ -305,12 +381,50 @@ pub(crate) mod tests {
     pub fn input(grade: i64, class_no: i64, number: i64, name: &str) -> StudentInput {
         StudentInput {
             school_year: 2026,
-            grade,
-            class_no,
-            number,
+            grade: Some(grade),
+            class_no: Some(class_no),
+            number: Some(number),
             name: name.into(),
-            sex: Sex::F,
+            sex: Some(Sex::F),
         }
+    }
+
+    pub fn name_only(name: &str) -> StudentInput {
+        StudentInput {
+            school_year: 2026,
+            grade: None,
+            class_no: None,
+            number: None,
+            name: name.into(),
+            sex: None,
+        }
+    }
+
+    #[test]
+    fn name_only_student_can_be_added_once() {
+        let c = db();
+        let s = create(&c, &name_only("가상하늘")).unwrap();
+        assert_eq!((s.grade, s.class_no, s.number, s.sex), (None, None, None, None));
+        // 이름만 같은 학생을 또 추가하면 이미 있는 학생을 알려 준다
+        assert_eq!(
+            create(&c, &name_only("가상하늘")).unwrap_err(),
+            AppError::DuplicateStudent { student_id: s.id }
+        );
+        // 학년만 있으면 다른 학생으로 본다
+        let mut g2 = name_only("가상하늘");
+        g2.grade = Some(2);
+        assert!(create(&c, &g2).is_ok());
+        // 번호 있는 학생은 앞에, 빈 칸 학생은 뒤에
+        create(&c, &input(1, 1, 1, "가상가")).unwrap();
+        let names: Vec<_> = list(&c, 2026, false).unwrap().into_iter().map(|s| (s.grade, s.name)).collect();
+        assert_eq!(names[0], (Some(1), "가상가".to_string()));
+        assert_eq!(names[2], (None, "가상하늘".to_string()));
+    }
+
+    #[test]
+    fn json_input_without_seat_is_name_only() {
+        let s: StudentInput = serde_json::from_str(r#"{"school_year":2026,"name":"가상"}"#).unwrap();
+        assert_eq!(s, name_only("가상"));
     }
 
     #[test]

@@ -18,6 +18,9 @@ pub enum AppError {
     /// 엑셀 파일을 읽지 못함
     #[error("파일을 읽을 수 없음")]
     FileUnreadable,
+    /// 열기 암호가 걸린 엑셀 (암호를 풀고 다시 저장해야 함)
+    #[error("암호가 걸린 파일")]
+    FileEncrypted,
     /// 파일을 저장하지 못함 (엑셀에서 열려 있거나 쓸 수 없는 폴더)
     #[error("파일을 저장할 수 없음")]
     FileUnwritable,

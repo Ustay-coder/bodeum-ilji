@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, seatLabel, sexLabel, statusLabel, type History as H, type RecordRow } from "../api";
+import { api, studentMeta, statusLabel, type History as H, type RecordRow } from "../api";
 import { RecordPanel } from "../components/RecordPanel";
 import { CHEV_R, EmptyCard, ICON_PEN, Tags, type ShowToast } from "../components/Ui";
 import { WD, ampm } from "../time";
@@ -66,7 +66,7 @@ export function History(props: {
       <div className="hhead">
         <h1 className="h1">{s.name}</h1>
         <span className="hmeta">
-          {seatLabel(s)} <span className="sep">·</span> {sexLabel(s.sex)}
+          {studentMeta(s)}
           {s.status !== "enrolled" && (
             <>
               {" "}

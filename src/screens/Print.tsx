@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, sexLabel, type Filter, type RecordRow } from "../api";
+import { api, seatShort, sexLabel, type Filter, type RecordRow } from "../api";
 import { Kbd, Wordmark } from "../components/Brand";
 import { useEsc } from "../components/Ui";
 import { WD, hm, pad, type Range } from "../time";
@@ -157,7 +157,7 @@ export function PrintPreview(props: { job: PrintJob; schoolName: string | null; 
                     <tr key={r.id}>
                       <td>{when(r.occurred_at)}</td>
                       <td className="nw">
-                        {r.student.grade}-{r.student.class_no}-{r.student.number}
+                        {seatShort(r.student)}
                       </td>
                       <td>{r.student.name}</td>
                       <td>{sexLabel(r.student.sex)}</td>

@@ -6,7 +6,7 @@
 use rusqlite::Connection;
 
 use crate::app_error::AppResult;
-use crate::students::{COLUMNS, Student, row_to_student};
+use crate::students::{COLUMNS, Student, row_to_student, seat_order};
 
 pub const MAX_HITS: usize = 8;
 const RECENT: usize = 5;
@@ -144,7 +144,8 @@ pub fn search(conn: &Connection, q: &str, school_year: i64) -> AppResult<Vec<Stu
     let mut stmt = conn.prepare(&format!(
         "SELECT {COLUMNS} FROM student WHERE school_year = {YEAR} AND status = 'enrolled'
            AND {col} LIKE '%' || ?2 || '%' ESCAPE '\\'
-         ORDER BY ({col} LIKE ?2 || '%' ESCAPE '\\') DESC, grade, class_no, number LIMIT ?3"
+         ORDER BY ({col} LIKE ?2 || '%' ESCAPE '\\') DESC, {} LIMIT ?3",
+        seat_order("")
     ))?;
     let rows = stmt.query_map((school_year, pat, MAX_HITS as i64), row_to_student)?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -247,10 +248,10 @@ mod tests {
         let mut next = input(3, 3, 15, "김하늘");
         next.school_year = 2027;
         create(&c, &next).unwrap();
-        assert_eq!(search(&c, "하늘", 2026).unwrap()[0].grade, 2);
-        assert_eq!(search(&c, "하늘", 2027).unwrap()[0].grade, 3);
+        assert_eq!(search(&c, "하늘", 2026).unwrap()[0].grade, Some(2));
+        assert_eq!(search(&c, "하늘", 2027).unwrap()[0].grade, Some(3));
         // 2028학년도 명부가 아직 없으면 2027 명부
-        assert_eq!(search(&c, "하늘", 2028).unwrap()[0].grade, 3);
+        assert_eq!(search(&c, "하늘", 2028).unwrap()[0].grade, Some(3));
     }
 
     #[test]

@@ -24,6 +24,7 @@ export type AppError =
   | { code: "DUPLICATE_STUDENT"; student_id: number }
   | { code: "NOT_FOUND" }
   | { code: "FILE_UNREADABLE" }
+  | { code: "FILE_ENCRYPTED" }
   | { code: "FILE_UNWRITABLE" }
   | { code: "DUPLICATE_NAME" }
   | { code: "NO_IMPORT" }
@@ -41,23 +42,25 @@ export type Column = { index: number; letter: string; header: string; samples: s
 export type Opened = { file_name: string; row_count: number; columns: Column[]; suggested: Mapping };
 
 export type Sex = "F" | "M";
+export type ImportPreview = { will_register: number; by_grade: number[]; no_grade: number };
+/** 학년·반·번호·성별은 비워도 된다 (null). 이름만 필수. */
 export type StudentInput = {
   school_year: number;
-  grade: number;
-  class_no: number;
-  number: number;
+  grade: number | null;
+  class_no: number | null;
+  number: number | null;
   name: string;
-  sex: Sex;
+  sex: Sex | null;
 };
 
 export type Student = {
   id: number;
   school_year: number;
-  grade: number;
-  class_no: number;
-  number: number;
+  grade: number | null;
+  class_no: number | null;
+  number: number | null;
   name: string;
-  sex: Sex;
+  sex: Sex | null;
   status: "enrolled" | "transferred" | "graduated";
 };
 
@@ -117,7 +120,7 @@ export const api = {
   setupInit: (schoolName: string) => invoke<void>("setup_init", { schoolName }),
   importOpen: (path: string) => invoke<Opened>("import_open", { path }),
   importPreview: (mapping: Mapping, schoolYear: number) =>
-    invoke<{ will_register: number; by_grade: number[] }>("import_preview", { mapping, schoolYear }),
+    invoke<ImportPreview>("import_preview", { mapping, schoolYear }),
   importCommit: (mapping: Mapping, schoolYear: number) =>
     invoke<{ created: number; updated: number }>("import_commit", { mapping, schoolYear }),
   importCancel: () => invoke<void>("import_cancel"),
@@ -166,9 +169,19 @@ export function dayRange(d = new Date()): [number, number] {
 }
 
 export const seat = (s: Pick<Student, "grade" | "class_no" | "number">) => `${s.grade}-${s.class_no}-${s.number}`;
-export const seatLabel = (s: Pick<Student, "grade" | "class_no" | "number">) => `${s.grade}학년 ${s.class_no}반 ${s.number}번`;
+type Seat = Pick<Student, "grade" | "class_no" | "number">;
+/** "2학년 3반 15번". 빈 칸은 빼고, 모두 비면 "" */
+export const seatLabel = (s: Seat) =>
+  [s.grade != null && `${s.grade}학년`, s.class_no != null && `${s.class_no}반`, s.number != null && `${s.number}번`]
+    .filter(Boolean)
+    .join(" ");
+/** 목록용 짧은 표시 "2-3-15". 다 있지 않으면 있는 것만 ("2학년", "3반"), 모두 비면 "" */
+export const seatShort = (s: Seat) =>
+  s.grade != null && s.class_no != null && s.number != null ? `${s.grade}-${s.class_no}-${s.number}` : seatLabel(s);
+/** "2학년 3반 15번 · 여"에서 빈 것을 뺀 줄 */
+export const studentMeta = (s: Seat & { sex: Sex | null }) => [seatLabel(s), sexLabel(s.sex)].filter(Boolean).join(" · ");
 export const statusLabel = (s: Status) => (s === "enrolled" ? "재학" : s === "transferred" ? "전출" : "졸업");
-export const sexLabel = (s: Sex) => (s === "F" ? "여" : "남");
+export const sexLabel = (s: Sex | null) => (s === "F" ? "여" : s === "M" ? "남" : "");
 
 /** 3월 1일에 새 학년도가 시작한다 (Tech Spec L). */
 export function currentSchoolYear(now = new Date()): number {

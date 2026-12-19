@@ -118,14 +118,19 @@ fn build(list: &[RecordRow], utc_offset_min: i64) -> Result<Workbook, rust_xlsxw
         let dt = ExcelDateTime::from_timestamp(local_s)?;
         ws.write_datetime_with_format(row, 0, &dt, &when)?;
         let s = &r.student;
-        ws.write_number_with_format(row, 1, s.grade as f64, &top)?;
-        ws.write_number_with_format(row, 2, s.class_no as f64, &top)?;
-        ws.write_number_with_format(row, 3, s.number as f64, &top)?;
+        // 학년·반·번호가 빈 학생은 칸을 비워 둔다
+        for (col, v) in [(1, s.grade), (2, s.class_no), (3, s.number)] {
+            match v {
+                Some(v) => ws.write_number_with_format(row, col, v as f64, &top)?,
+                None => ws.write_blank(row, col, &top)?,
+            };
+        }
         // write_string은 "="로 시작해도 수식이 아니라 글자로 저장된다
         ws.write_string_with_format(row, 4, &s.name, &top)?;
         let sex = match s.sex {
-            Sex::F => "여",
-            Sex::M => "남",
+            Some(Sex::F) => "여",
+            Some(Sex::M) => "남",
+            None => "",
         };
         ws.write_string_with_format(row, 5, sex, &top)?;
         ws.write_string_with_format(row, 6, r.categories.join(", "), &wrap)?;
@@ -149,7 +154,7 @@ mod tests {
     fn seed(c: &mut Connection) -> (i64, i64) {
         let a = students::create(c, &input(2, 3, 15, "김하늘")).unwrap();
         let mut bi = input(1, 2, 7, "=박서준");
-        bi.sex = Sex::M;
+        bi.sex = Some(Sex::M);
         let b = students::create(c, &bi).unwrap();
         let cats = records::lookup_active(c, LookupKind::Category).unwrap();
         let acts = records::lookup_active(c, LookupKind::Action).unwrap();

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, seatLabel, sexLabel, type RecordRow } from "../api";
+import { api, studentMeta, type RecordRow } from "../api";
 import { ampm, dayShort, hm, isToday, md } from "../time";
 import { PENCIL } from "./Brand";
 import { ConfirmDialog, SidePanel, TRASH } from "./Ui";
@@ -71,7 +71,7 @@ export function RecordPanel(props: {
             <div>
               <div className="p-name">{r.student.name}</div>
               <div className="p-meta">
-                {seatLabel(r.student)} · {sexLabel(r.student.sex)}
+                {studentMeta(r.student)}
                 {props.onHistory && (
                   <>
                     <span className="sep" aria-hidden="true"> · </span>

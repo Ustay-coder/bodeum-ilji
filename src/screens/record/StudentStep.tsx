@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { api, currentSchoolYear, isAppError, type Draft, type Sex, type Student } from "../../api";
+import { api, currentSchoolYear, isAppError, seatLabel, sexLabel, type Draft, type Sex, type Student } from "../../api";
 import { Kbd } from "../../components/Brand";
 import { StepFrame, StudentChips, type Form } from "./Record";
 
@@ -167,10 +167,8 @@ export function StudentStep(props: {
                   onClick={(e) => pick(s, !e.shiftKey)}
                 >
                   <span className="nm">{s.name}</span>
-                  <span className="st">
-                    {s.grade}학년 {s.class_no}반 {s.number}번
-                  </span>
-                  <span className="sx">{s.sex === "F" ? "여" : "남"}</span>
+                  <span className="st">{seatLabel(s)}</span>
+                  <span className="sx">{sexLabel(s.sex)}</span>
                   {chosen.has(s.id) && <span className="ck">고름</span>}
                 </button>
               ))}
@@ -207,7 +205,7 @@ export function StudentStep(props: {
   );
 }
 
-/** ①-1 명부에 없으면 학년·반·번호·성별을 넣어 바로 추가한다 (FR-B06) */
+/** ①-1 명부에 없으면 바로 추가한다 (FR-B06). 이름만 필수, 학년·반·번호·성별은 넣고 싶을 때만 (12-19 김지안) */
 function AddStudent(props: { query: string; onCancel: () => void; onAdded: (s: Student) => void }) {
   const guess = seatGuess(props.query);
   const isName = !/\d/.test(props.query) && !/^[ㄱ-ㅎ]+$/.test(props.query.trim());
@@ -220,12 +218,11 @@ function AddStudent(props: { query: string; onCancel: () => void; onAdded: (s: S
   const [dupe, setDupe] = useState<Student | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const n = (v: string) => Number.parseInt(v, 10);
-  const ready = name.trim() && n(grade) > 0 && n(classNo) > 0 && n(number) > 0 && sex;
+  const n = (v: string) => (v.trim() ? Number.parseInt(v, 10) : null);
 
   async function submit() {
-    if (!ready || !sex) {
-      setError("이름, 학년, 반, 번호, 성별을 모두 넣어 주세요.");
+    if (!name.trim()) {
+      setError("이름을 넣어 주세요.");
       return;
     }
     setBusy(true);
@@ -245,7 +242,11 @@ function AddStudent(props: { query: string; onCancel: () => void; onAdded: (s: S
       if (isAppError(e) && e.code === "DUPLICATE_STUDENT") {
         const [s] = await api.studentsGet([e.student_id]).catch(() => [] as Student[]);
         setDupe(s ?? null);
-        setError(`${grade}학년 ${classNo}반 ${number}번 학생이 이미 명부에 있어요.`);
+        setError(
+          grade && classNo && number
+            ? `${grade}학년 ${classNo}반 ${number}번 학생이 이미 명부에 있어요.`
+            : "같은 학생이 이미 명부에 있어요.",
+        );
       } else if (isAppError(e) && e.code === "VALIDATION") {
         const label: Record<string, string> = { grade: "학년(1~6)", class_no: "반(1~30)", number: "번호(1~99)", name: "이름" };
         setError(`${label[e.field] ?? "입력값"}을 확인해 주세요.`);
@@ -273,22 +274,22 @@ function AddStudent(props: { query: string; onCancel: () => void; onAdded: (s: S
           <input autoFocus value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
         </label>
         <div className="f" style={{ gridColumn: "span 2" }}>
-          <span id="sex-l">성별</span>
+          <span id="sex-l">성별 <em className="opt">선택</em></span>
           <div className="seg2" role="group" aria-labelledby="sex-l">
-            <button type="button" aria-pressed={sex === "F"} onClick={() => setSex("F")}>여</button>
-            <button type="button" aria-pressed={sex === "M"} onClick={() => setSex("M")}>남</button>
+            <button type="button" aria-pressed={sex === "F"} onClick={() => setSex(sex === "F" ? null : "F")}>여</button>
+            <button type="button" aria-pressed={sex === "M"} onClick={() => setSex(sex === "M" ? null : "M")}>남</button>
           </div>
         </div>
         <label className="f">
-          <span>학년</span>
+          <span>학년 <em className="opt">선택</em></span>
           <input inputMode="numeric" value={grade} maxLength={1} onChange={(e) => setGrade(e.target.value.replace(/\D/g, ""))} />
         </label>
         <label className="f">
-          <span>반</span>
+          <span>반 <em className="opt">선택</em></span>
           <input inputMode="numeric" value={classNo} maxLength={2} onChange={(e) => setClassNo(e.target.value.replace(/\D/g, ""))} />
         </label>
         <label className="f">
-          <span>번호</span>
+          <span>번호 <em className="opt">선택</em></span>
           <input inputMode="numeric" value={number} maxLength={2} onChange={(e) => setNumber(e.target.value.replace(/\D/g, ""))} />
         </label>
         <div className="f">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, isAppError, seatLabel, sexLabel, type Lookup, type RecordRow } from "../../api";
+import { api, isAppError, studentMeta, type Lookup, type RecordRow } from "../../api";
 import { Kbd, PENCIL, Wordmark } from "../../components/Brand";
 import { useEsc } from "../../components/Ui";
 import { ampm, dayShort, parseYmd, ymd, hm as toTime } from "../../time";
@@ -197,7 +197,7 @@ export function RecordEdit(props: { id: number; onClose: () => void; onSaved: (r
             <div className="crow">
               <span className="cl">학생</span>
               <span className="cv">
-                {orig.student.name} <span className="muted">· {seatLabel(orig.student)} · {sexLabel(orig.student.sex)}</span>
+                {orig.student.name} {studentMeta(orig.student) && <span className="muted">· {studentMeta(orig.student)}</span>}
               </span>
             </div>
             {row("cat", "분류", names(form.categoryIds, cats), 1)}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { api, currentSchoolYear, isAppError, type Field, type Mapping, type Opened } from "../api";
+import { api, currentSchoolYear, isAppError, type Field, type ImportPreview, type Mapping, type Opened } from "../api";
 import { Wordmark } from "../components/Brand";
 import { Steps } from "../components/Steps";
 import { StepFrame } from "./record/Record";
@@ -98,9 +98,11 @@ function UploadStep(props: {
       props.onOpened(await api.importOpen(path));
     } catch (e) {
       setError(
-        isAppError(e) && e.code === "FILE_UNREADABLE"
-          ? "이 파일을 읽을 수 없어요. 명부 엑셀(xlsx, xls) 파일인지 확인해 주세요."
-          : "파일을 여는 중 문제가 생겼어요. 다시 시도해 주세요.",
+        isAppError(e) && e.code === "FILE_ENCRYPTED"
+          ? "암호가 걸린 파일이에요. 엑셀에서 파일 › 정보 › 통합 문서 보호 › 암호 설정에서 암호를 지우고 저장한 뒤 다시 올려 주세요."
+          : isAppError(e) && e.code === "FILE_UNREADABLE"
+            ? "이 파일을 읽을 수 없어요. 명부 엑셀(xlsx, xls) 파일인지 확인해 주세요."
+            : "파일을 여는 중 문제가 생겼어요. 다시 시도해 주세요.",
       );
     } finally {
       busyRef.current = false;
@@ -191,9 +193,9 @@ function MapStep(props: {
   onNext: () => void;
 }) {
   const { opened, mapping } = props;
-  const missing = FIELDS.filter((f) => mapping[f.key] === null);
-  const allAuto = missing.length === 0 && FIELDS.every((f) => mapping[f.key] === opened.suggested[f.key]);
-  const ok = missing.length === 0;
+  const allAuto = mapping.name !== null && FIELDS.every((f) => mapping[f.key] === opened.suggested[f.key]);
+  // 이름 열만 있으면 된다. 학년·반·번호·성별 열은 없어도 등록 (12-19 김지안)
+  const ok = mapping.name !== null;
   const fieldOf = (col: number) => FIELDS.find((f) => mapping[f.key] === col)?.key ?? "";
 
   function assign(col: number, field: Field | "") {
@@ -226,9 +228,9 @@ function MapStep(props: {
       onBack={props.onBack}
       next={{ label: "맞아요, 다음", keys: "Enter", disabled: !ok, onClick: props.onNext }}
       note={
-        missing.length > 0 ? (
+        !ok ? (
           <span className="err2" role="alert">
-            {missing.map((f) => f.label).join("·")} 열을 골라 주세요
+            이름 열을 골라 주세요
           </span>
         ) : undefined
       }
@@ -300,11 +302,11 @@ function useCountUp(target: number | null, delay = 0, ms = 900): number {
   return v;
 }
 
-function GradeCount(props: { grade: number; n: number | null; delay: number }) {
+function GradeCount(props: { label: string; n: number | null; delay: number }) {
   const v = useCountUp(props.n, props.delay);
   return (
     <div>
-      <span className="gl">{props.grade}학년</span>
+      <span className="gl">{props.label}</span>
       <span className="gv">
         {v}
         <small>명</small>
@@ -324,7 +326,7 @@ function ConfirmStep(props: {
   // 1·2월에 가져오면 새 학년도 명부일 가능성이 커서 묻는다 (기본: 새 학년도)
   const askYear = useMemo(() => new Date().getMonth() + 1 <= 2, []);
   const [year, setYear] = useState(askYear ? base + 1 : base);
-  const [preview, setPreview] = useState<{ will_register: number; by_grade: number[] } | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const total = useCountUp(preview?.will_register ?? null);
@@ -341,6 +343,7 @@ function ConfirmStep(props: {
   }, [props.mapping, year]);
 
   const count = preview?.will_register ?? 0;
+  const showGrades = !(preview && preview.by_grade.every((n) => n === 0));
   const latest = useRef<() => void>(() => undefined);
   latest.current = () => void register();
 
@@ -384,6 +387,7 @@ function ConfirmStep(props: {
       next={{ label: count ? `${count}명 등록` : "등록", keys: "Ctrl+Enter", disabled: !count || busy, onClick: () => void register() }}
       note={error ? <span className="err2" role="alert">{error}</span> : undefined}
     >
+      {(askYear || showGrades) && (
       <div className="regcard">
         {askYear && (
           <div className="yearq">
@@ -398,19 +402,24 @@ function ConfirmStep(props: {
             </span>
           </div>
         )}
-        <div className="grades" aria-live="polite">
-          {[1, 2, 3, 4, 5, 6].map((g, i) => (
-            <GradeCount key={g} grade={g} n={preview ? (preview.by_grade[i] ?? 0) : null} delay={i * 60} />
-          ))}
-        </div>
+        {/* 학년 열이 없는 명부(이름만)는 학년별 숫자 줄을 보이지 않는다 */}
+        {showGrades && (
+          <div className="grades" aria-live="polite" style={preview?.no_grade ? { gridTemplateColumns: "repeat(7, 1fr)" } : undefined}>
+            {[1, 2, 3, 4, 5, 6].map((g, i) => (
+              <GradeCount key={g} label={`${g}학년`} n={preview ? (preview.by_grade[i] ?? 0) : null} delay={i * 60} />
+            ))}
+            {!!preview?.no_grade && <GradeCount label="학년 없음" n={preview.no_grade} delay={360} />}
+          </div>
+        )}
       </div>
+      )}
       {preview && count === 0 && (
         <p className="alert" role="alert" style={{ marginTop: 12 }}>
           등록할 수 있는 학생이 없어요. 이전 단계에서 열이 맞는지 확인해 주세요.
         </p>
       )}
       {!props.first && (
-        <p className="helper">같은 학년도·학년·반·번호 학생은 새로 만들지 않고 이름·성별만 바꿔요. 상담 기록은 그대로 남아요.</p>
+        <p className="helper">이미 있는 학생(같은 학년·반·번호, 번호가 없으면 같은 이름)은 새로 만들지 않고 정보만 바꿔요. 상담 기록은 그대로 남아요.</p>
       )}
     </StepFrame>
   );

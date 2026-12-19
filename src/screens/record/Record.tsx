@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, isAppError, type Lookup, type Student } from "../../api";
+import { api, isAppError, studentMeta, type Lookup, type Student } from "../../api";
 import { Kbd, Wordmark } from "../../components/Brand";
 import { Steps } from "../../components/Steps";
 import { StudentStep } from "./StudentStep";
@@ -303,9 +303,7 @@ export function StudentChips(props: { students: Student[]; onRemove?: (id: numbe
       {props.students.map((s) => (
         <span key={s.id} className="chip2">
           {s.name}
-          <span className="meta">
-            {s.grade}학년 {s.class_no}반 {s.number}번 · {s.sex === "F" ? "여" : "남"}
-          </span>
+          {studentMeta(s) && <span className="meta">{studentMeta(s)}</span>}
           {props.onRemove && (
             <button type="button" aria-label={`${s.name} 빼기`} onClick={() => props.onRemove?.(s.id)}>
               ✕
