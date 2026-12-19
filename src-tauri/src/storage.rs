@@ -15,7 +15,7 @@ use rusqlite::Connection;
 use crate::db::open_encrypted;
 use crate::error::OpenError;
 use crate::schema::migrate;
-use crate::secure::{generate_key, KeyWrap, KEY_LEN};
+use crate::secure::{KEY_LEN, KeyWrap, generate_key};
 
 pub const DB_FILE: &str = "counseling.db";
 pub const KEY_FILE: &str = "db.key";
@@ -46,7 +46,10 @@ pub fn open_or_create(dir: &Path, wrap: &dyn KeyWrap) -> Result<Connection, Open
 fn open_existing(p: &Paths, wrap: &dyn KeyWrap) -> Result<Connection, OpenError> {
     let blob = fs::read(&p.key).map_err(|_| OpenError::Storage)?;
     let raw = wrap.unwrap(&blob)?;
-    let key: &[u8; KEY_LEN] = raw.as_slice().try_into().map_err(|_| OpenError::DbUnreadable)?;
+    let key: &[u8; KEY_LEN] = raw
+        .as_slice()
+        .try_into()
+        .map_err(|_| OpenError::DbUnreadable)?;
     let mut conn = open_encrypted(&p.db, key, false)?;
     migrate(&mut conn)?;
     Ok(conn)
@@ -105,8 +108,12 @@ mod tests {
             Ok(v)
         }
         fn unwrap(&self, blob: &[u8]) -> Result<Zeroizing<Vec<u8>>, OpenError> {
-            let body = blob.strip_suffix(b"FAKE").ok_or(OpenError::DbOtherAccount)?;
-            Ok(Zeroizing::new(body.iter().rev().map(|b| b ^ 0x5A).collect()))
+            let body = blob
+                .strip_suffix(b"FAKE")
+                .ok_or(OpenError::DbOtherAccount)?;
+            Ok(Zeroizing::new(
+                body.iter().rev().map(|b| b ^ 0x5A).collect(),
+            ))
         }
     }
 
@@ -124,8 +131,11 @@ mod tests {
     const MARKER: &str = "가상학생테스트표식-보듬";
 
     fn write_marker(conn: &Connection) {
-        conn.execute("INSERT INTO app_setting (key, value) VALUES ('marker', ?1)", [MARKER])
-            .unwrap();
+        conn.execute(
+            "INSERT INTO app_setting (key, value) VALUES ('marker', ?1)",
+            [MARKER],
+        )
+        .unwrap();
     }
 
     fn file_bytes_without_marker(dir: &Path) {
@@ -136,7 +146,10 @@ mod tests {
                     !bytes.windows(MARKER.len()).any(|w| w == MARKER.as_bytes()),
                     "{f:?}에 평문이 보이면 안 됨"
                 );
-                assert!(!bytes.starts_with(b"SQLite format 3"), "{f:?}가 일반 SQLite 형식이면 안 됨");
+                assert!(
+                    !bytes.starts_with(b"SQLite format 3"),
+                    "{f:?}가 일반 SQLite 형식이면 안 됨"
+                );
             }
         }
     }
@@ -146,7 +159,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         {
             let conn = open_or_create(dir.path(), &FakeWrap).unwrap();
-            assert!(cipher_version(&conn).is_some_and(|v| !v.is_empty()), "SQLCipher가 켜져 있어야 함");
+            assert!(
+                cipher_version(&conn).is_some_and(|v| !v.is_empty()),
+                "SQLCipher가 켜져 있어야 함"
+            );
             write_marker(&conn);
         }
         let p = paths(dir.path());
@@ -155,10 +171,17 @@ mod tests {
 
         let conn = open_or_create(dir.path(), &FakeWrap).unwrap();
         let v: String = conn
-            .query_row("SELECT value FROM app_setting WHERE key = 'marker'", [], |r| r.get(0))
+            .query_row(
+                "SELECT value FROM app_setting WHERE key = 'marker'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(v, MARKER);
-        assert_eq!(crate::schema::user_version(&conn).unwrap(), crate::schema::LATEST_VERSION);
+        assert_eq!(
+            crate::schema::user_version(&conn).unwrap(),
+            crate::schema::LATEST_VERSION
+        );
     }
 
     #[test]
@@ -167,7 +190,8 @@ mod tests {
         {
             let conn = open_or_create(dir.path(), &FakeWrap).unwrap();
             write_marker(&conn);
-            conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+            conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+                .unwrap();
         }
         file_bytes_without_marker(dir.path());
     }
@@ -190,7 +214,11 @@ mod tests {
         }
         // 키 없이 열기: 일반 SQLite 도구로 여는 것과 같다 (AC-05)
         let conn = Connection::open(paths(dir.path()).db).unwrap();
-        assert!(conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err());
+        assert!(
+            conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r
+                .get::<_, i64>(0))
+                .is_err()
+        );
     }
 
     #[test]
@@ -211,8 +239,14 @@ mod tests {
         }
         let p = paths(dir.path());
         let before = (fs::read(&p.db).unwrap(), fs::read(&p.key).unwrap());
-        assert_eq!(open_or_create(dir.path(), &OtherAccount).unwrap_err(), OpenError::DbOtherAccount);
-        assert_eq!(before, (fs::read(&p.db).unwrap(), fs::read(&p.key).unwrap()));
+        assert_eq!(
+            open_or_create(dir.path(), &OtherAccount).unwrap_err(),
+            OpenError::DbOtherAccount
+        );
+        assert_eq!(
+            before,
+            (fs::read(&p.db).unwrap(), fs::read(&p.key).unwrap())
+        );
     }
 
     #[test]
@@ -222,7 +256,10 @@ mod tests {
         let p = paths(dir.path());
         fs::remove_file(&p.key).unwrap();
         let before = fs::read(&p.db).unwrap();
-        assert_eq!(open_or_create(dir.path(), &FakeWrap).unwrap_err(), OpenError::KeyMissing);
+        assert_eq!(
+            open_or_create(dir.path(), &FakeWrap).unwrap_err(),
+            OpenError::KeyMissing
+        );
         assert!(!p.key.exists());
         assert_eq!(before, fs::read(&p.db).unwrap());
     }
@@ -235,7 +272,10 @@ mod tests {
         fs::remove_file(&p.db).unwrap();
         let _ = fs::remove_file(wal(&p.db, "-wal"));
         let _ = fs::remove_file(wal(&p.db, "-shm"));
-        assert_eq!(open_or_create(dir.path(), &FakeWrap).unwrap_err(), OpenError::DbMissing);
+        assert_eq!(
+            open_or_create(dir.path(), &FakeWrap).unwrap_err(),
+            OpenError::DbMissing
+        );
         assert!(!p.db.exists());
     }
 
@@ -245,6 +285,9 @@ mod tests {
         drop(open_or_create(dir.path(), &FakeWrap).unwrap());
         let p = paths(dir.path());
         fs::write(&p.key, b"shortFAKE").unwrap();
-        assert_eq!(open_or_create(dir.path(), &FakeWrap).unwrap_err(), OpenError::DbUnreadable);
+        assert_eq!(
+            open_or_create(dir.path(), &FakeWrap).unwrap_err(),
+            OpenError::DbUnreadable
+        );
     }
 }

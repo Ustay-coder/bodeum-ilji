@@ -95,28 +95,40 @@ pub fn validate(input: &StudentInput) -> AppResult<StudentInput> {
     if let Some((field, _)) = checks.iter().find(|(_, ok)| !ok) {
         return Err(AppError::Validation { field });
     }
-    Ok(StudentInput { name, ..input.clone() })
-}
-
-fn row_to_student(r: &rusqlite::Row<'_>) -> rusqlite::Result<Student> {
-    Ok(Student {
-        id: r.get(0)?,
-        school_year: r.get(1)?,
-        grade: r.get(2)?,
-        class_no: r.get(3)?,
-        number: r.get(4)?,
-        name: r.get(5)?,
-        sex: Sex::from_db(&r.get::<_, String>(6)?),
-        status: Status::from_db(&r.get::<_, String>(7)?),
+    Ok(StudentInput {
+        name,
+        ..input.clone()
     })
 }
 
-const COLUMNS: &str = "id, school_year, grade, class_no, number, name, sex, status";
+pub(crate) fn row_to_student(r: &rusqlite::Row<'_>) -> rusqlite::Result<Student> {
+    row_to_student_at(r, 0)
+}
+
+/// COLUMNS 순서의 학생 열이 at번째 열부터 있을 때
+pub(crate) fn row_to_student_at(r: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Student> {
+    Ok(Student {
+        id: r.get(at)?,
+        school_year: r.get(at + 1)?,
+        grade: r.get(at + 2)?,
+        class_no: r.get(at + 3)?,
+        number: r.get(at + 4)?,
+        name: r.get(at + 5)?,
+        sex: Sex::from_db(&r.get::<_, String>(at + 6)?),
+        status: Status::from_db(&r.get::<_, String>(at + 7)?),
+    })
+}
+
+pub(crate) const COLUMNS: &str = "id, school_year, grade, class_no, number, name, sex, status";
 
 pub fn get(conn: &Connection, id: i64) -> AppResult<Student> {
-    conn.query_row(&format!("SELECT {COLUMNS} FROM student WHERE id = ?1"), [id], row_to_student)
-        .optional()?
-        .ok_or(AppError::NotFound)
+    conn.query_row(
+        &format!("SELECT {COLUMNS} FROM student WHERE id = ?1"),
+        [id],
+        row_to_student,
+    )
+    .optional()?
+    .ok_or(AppError::NotFound)
 }
 
 fn find_seat(conn: &Connection, s: &StudentInput) -> AppResult<Option<i64>> {
@@ -167,7 +179,11 @@ pub fn upsert(tx: &Transaction<'_>, s: &StudentInput, now: i64) -> AppResult<boo
 }
 
 /// 명부 목록 (학년·반·번호 순). include_inactive가 false면 재학생만.
-pub fn list(conn: &Connection, school_year: i64, include_inactive: bool) -> AppResult<Vec<Student>> {
+pub fn list(
+    conn: &Connection,
+    school_year: i64,
+    include_inactive: bool,
+) -> AppResult<Vec<Student>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {COLUMNS} FROM student WHERE school_year = ?1 AND (?2 OR status = 'enrolled')
          ORDER BY grade, class_no, number"
@@ -187,7 +203,17 @@ pub fn update(conn: &Connection, id: i64, input: &StudentInput) -> AppResult<Stu
     conn.execute(
         "UPDATE student SET school_year = ?1, grade = ?2, class_no = ?3, number = ?4, name = ?5,
          name_chosung = ?6, sex = ?7, updated_at = ?8 WHERE id = ?9",
-        (s.school_year, s.grade, s.class_no, s.number, &s.name, chosung(&s.name), s.sex.as_str(), now_ms(), id),
+        (
+            s.school_year,
+            s.grade,
+            s.class_no,
+            s.number,
+            &s.name,
+            chosung(&s.name),
+            s.sex.as_str(),
+            now_ms(),
+            id,
+        ),
     )?;
     get(conn, id)
 }
@@ -204,18 +230,45 @@ pub fn set_status(conn: &Connection, id: i64, status: Status) -> AppResult<Stude
     get(conn, id)
 }
 
-// ---- 앱 설정 (학교명) ----
+// ---- 앱 설정 (학교명, 첫 실행 안내를 마쳤는지) ----
+
+/// 첫 실행 안내(명부 가져오기 또는 명부 없이 시작)를 마쳤는지
+pub fn onboarded(conn: &Connection) -> AppResult<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT value FROM app_setting WHERE key = 'onboarded'",
+            [],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?
+        .is_some_and(|v| v == "1"))
+}
+
+pub fn set_onboarded(conn: &Connection) -> AppResult<()> {
+    conn.execute(
+        "INSERT INTO app_setting (key, value) VALUES ('onboarded', '1')
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [],
+    )?;
+    Ok(())
+}
 
 pub fn school_name(conn: &Connection) -> AppResult<Option<String>> {
     Ok(conn
-        .query_row("SELECT value FROM app_setting WHERE key = 'school_name'", [], |r| r.get(0))
+        .query_row(
+            "SELECT value FROM app_setting WHERE key = 'school_name'",
+            [],
+            |r| r.get(0),
+        )
         .optional()?)
 }
 
 pub fn set_school_name(conn: &Connection, name: &str) -> AppResult<()> {
     let name = clean_name(name);
     if !(1..=50).contains(&name.chars().count()) {
-        return Err(AppError::Validation { field: "school_name" });
+        return Err(AppError::Validation {
+            field: "school_name",
+        });
     }
     conn.execute(
         "INSERT INTO app_setting (key, value) VALUES ('school_name', ?1)
@@ -238,7 +291,14 @@ pub(crate) mod tests {
     }
 
     pub fn input(grade: i64, class_no: i64, number: i64, name: &str) -> StudentInput {
-        StudentInput { school_year: 2026, grade, class_no, number, name: name.into(), sex: Sex::F }
+        StudentInput {
+            school_year: 2026,
+            grade,
+            class_no,
+            number,
+            name: name.into(),
+            sex: Sex::F,
+        }
     }
 
     #[test]
@@ -246,7 +306,9 @@ pub(crate) mod tests {
         let c = db();
         let s = create(&c, &input(2, 3, 15, "  김하늘 ")).unwrap();
         assert_eq!(s.name, "김하늘");
-        let ch: String = c.query_row("SELECT name_chosung FROM student", [], |r| r.get(0)).unwrap();
+        let ch: String = c
+            .query_row("SELECT name_chosung FROM student", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(ch, "ㄱㅎㄴ");
     }
 
@@ -256,15 +318,23 @@ pub(crate) mod tests {
         let first = create(&c, &input(2, 3, 15, "가상학생")).unwrap();
         assert_eq!(
             create(&c, &input(2, 3, 15, "다른이름")).unwrap_err(),
-            AppError::DuplicateStudent { student_id: first.id }
+            AppError::DuplicateStudent {
+                student_id: first.id
+            }
         );
     }
 
     #[test]
     fn rejects_out_of_range_fields() {
         let c = db();
-        assert_eq!(create(&c, &input(0, 1, 1, "가")).unwrap_err(), AppError::Validation { field: "grade" });
-        assert_eq!(create(&c, &input(1, 1, 1, "   ")).unwrap_err(), AppError::Validation { field: "name" });
+        assert_eq!(
+            create(&c, &input(0, 1, 1, "가")).unwrap_err(),
+            AppError::Validation { field: "grade" }
+        );
+        assert_eq!(
+            create(&c, &input(1, 1, 1, "   ")).unwrap_err(),
+            AppError::Validation { field: "name" }
+        );
     }
 
     #[test]
@@ -285,7 +355,19 @@ pub(crate) mod tests {
             update(&c, b.id, &input(1, 1, 1, "나")).unwrap_err(),
             AppError::DuplicateStudent { student_id: a.id }
         );
-        assert_eq!(update(&c, b.id, &input(1, 1, 3, "나나")).unwrap().name, "나나");
+        assert_eq!(
+            update(&c, b.id, &input(1, 1, 3, "나나")).unwrap().name,
+            "나나"
+        );
+    }
+
+    #[test]
+    fn onboarded_flag_round_trip() {
+        let c = db();
+        assert!(!onboarded(&c).unwrap());
+        set_onboarded(&c).unwrap();
+        set_onboarded(&c).unwrap();
+        assert!(onboarded(&c).unwrap());
     }
 
     #[test]

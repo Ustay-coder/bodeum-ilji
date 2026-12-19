@@ -127,7 +127,8 @@ fn v1(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 fn seed_lookup(conn: &Connection, table: &str, names: &[&str]) -> rusqlite::Result<()> {
-    let sql = format!("INSERT OR IGNORE INTO {table} (name, sort_order, active) VALUES (?1, ?2, 1)");
+    let sql =
+        format!("INSERT OR IGNORE INTO {table} (name, sort_order, active) VALUES (?1, ?2, 1)");
     let mut stmt = conn.prepare(&sql)?;
     for (i, name) in names.iter().enumerate() {
         stmt.execute((name, (i as i64 + 1) * 10))?;
@@ -174,10 +175,18 @@ mod tests {
         let mut s = c
             .prepare(&format!("SELECT name FROM {table} ORDER BY sort_order"))
             .unwrap();
-        s.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+        s.query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
     }
 
-    fn add_student(c: &Connection, grade: i64, class_no: i64, number: i64) -> rusqlite::Result<i64> {
+    fn add_student(
+        c: &Connection,
+        grade: i64,
+        class_no: i64,
+        number: i64,
+    ) -> rusqlite::Result<i64> {
         c.execute(
             "INSERT INTO student (school_year, grade, class_no, number, name, name_chosung, sex, created_at, updated_at)
              VALUES (2026, ?1, ?2, ?3, '가상학생', 'ㄱㅅㅎㅅ', 'F', 0, 0)",
@@ -213,7 +222,11 @@ mod tests {
         .unwrap();
         migrate(&mut c).unwrap();
         let v: String = c
-            .query_row("SELECT value FROM app_setting WHERE key = 'marker'", [], |r| r.get(0))
+            .query_row(
+                "SELECT value FROM app_setting WHERE key = 'marker'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(v, "보존");
         assert_eq!(user_version(&c).unwrap(), LATEST_VERSION);
@@ -222,10 +235,15 @@ mod tests {
     #[test]
     fn newer_database_is_left_alone() {
         let mut c = Connection::open_in_memory().unwrap();
-        c.pragma_update(None, "user_version", LATEST_VERSION + 1).unwrap();
+        c.pragma_update(None, "user_version", LATEST_VERSION + 1)
+            .unwrap();
         assert_eq!(migrate(&mut c).unwrap_err(), OpenError::DbNewerVersion);
         let tables: i64 = c
-            .query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table'", [], |r| r.get(0))
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(tables, 0);
     }
@@ -278,11 +296,17 @@ mod tests {
         )
         .unwrap();
         let rid = c.last_insert_rowid();
-        c.execute("INSERT INTO record_category VALUES (?1, 1), (?1, 2)", [rid]).unwrap();
-        c.execute("INSERT INTO record_action VALUES (?1, 1)", [rid]).unwrap();
-        assert!(c.execute("INSERT INTO record_category VALUES (?1, 999)", [rid]).is_err());
+        c.execute("INSERT INTO record_category VALUES (?1, 1), (?1, 2)", [rid])
+            .unwrap();
+        c.execute("INSERT INTO record_action VALUES (?1, 1)", [rid])
+            .unwrap();
+        assert!(
+            c.execute("INSERT INTO record_category VALUES (?1, 999)", [rid])
+                .is_err()
+        );
 
-        c.execute("DELETE FROM counseling_record WHERE id = ?1", [rid]).unwrap();
+        c.execute("DELETE FROM counseling_record WHERE id = ?1", [rid])
+            .unwrap();
         let left: i64 = c
             .query_row(
                 "SELECT (SELECT count(*) FROM record_category) + (SELECT count(*) FROM record_action)",
@@ -296,8 +320,12 @@ mod tests {
     #[test]
     fn only_one_draft_row() {
         let c = fresh();
-        c.execute("INSERT INTO draft VALUES (1, 1, '{}', 0)", []).unwrap();
-        assert!(c.execute("INSERT INTO draft VALUES (2, 1, '{}', 0)", []).is_err());
+        c.execute("INSERT INTO draft VALUES (1, 1, '{}', 0)", [])
+            .unwrap();
+        assert!(
+            c.execute("INSERT INTO draft VALUES (2, 1, '{}', 0)", [])
+                .is_err()
+        );
         assert!(c.execute("UPDATE draft SET step = 7", []).is_err());
     }
 }

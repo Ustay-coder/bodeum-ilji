@@ -48,6 +48,44 @@ export type StudentInput = {
   sex: Sex;
 };
 
+export type Student = {
+  id: number;
+  school_year: number;
+  grade: number;
+  class_no: number;
+  number: number;
+  name: string;
+  sex: Sex;
+  status: "enrolled" | "transferred" | "graduated";
+};
+
+export type Lookup = { id: number; name: string };
+
+export type NewRecord = {
+  student_ids: number[];
+  occurred_at: number;
+  category_ids: number[];
+  chief_complaint: string | null;
+  body: string;
+  action_ids: number[];
+  action_memo: string | null;
+};
+
+export type RecordRow = {
+  id: number;
+  occurred_at: number;
+  student: Student;
+  categories: string[];
+  chief_complaint: string | null;
+  body: string;
+  actions: string[];
+  action_memo: string | null;
+  created_at: number;
+  updated_at: number;
+};
+
+export type Draft = { step: number; payload: string; updated_at: number };
+
 export const api = {
   appStatus: () => invoke<AppStatus>("app_status"),
   setupInit: (schoolName: string) => invoke<void>("setup_init", { schoolName }),
@@ -57,8 +95,28 @@ export const api = {
   importCommit: (mapping: Mapping, schoolYear: number) =>
     invoke<{ created: number; updated: number }>("import_commit", { mapping, schoolYear }),
   importCancel: () => invoke<void>("import_cancel"),
-  studentCreate: (input: StudentInput) => invoke("student_create", { input }),
+  studentCreate: (input: StudentInput) => invoke<Student>("student_create", { input }),
+  onboardingDone: () => invoke<void>("onboarding_done"),
+  studentSearch: (q: string) => invoke<Student[]>("student_search", { q, schoolYear: currentSchoolYear() }),
+  studentsGet: (ids: number[]) => invoke<Student[]>("students_get", { ids }),
+  lookupList: (kind: "category" | "action") => invoke<Lookup[]>("lookup_list", { kind }),
+  recordCreate: (input: NewRecord) =>
+    invoke<{ record_ids: number[]; group_id: string | null }>("record_create", { input }),
+  recordListRange: (from: number, to: number) => invoke<RecordRow[]>("record_list_range", { from, to }),
+  draftGet: () => invoke<Draft | null>("draft_get"),
+  draftSave: (step: number, payload: string) => invoke<void>("draft_save", { step, payload }),
+  draftClear: () => invoke<void>("draft_clear"),
 };
+
+/** PC 시간대 기준 그날 0시~다음날 0시 (ms) */
+export function dayRange(d = new Date()): [number, number] {
+  const from = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const to = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+  return [from.getTime(), to.getTime()];
+}
+
+export const seat = (s: Pick<Student, "grade" | "class_no" | "number">) => `${s.grade}-${s.class_no}-${s.number}`;
+export const sexLabel = (s: Sex) => (s === "F" ? "여" : "남");
 
 /** 3월 1일에 새 학년도가 시작한다 (Tech Spec L). */
 export function currentSchoolYear(now = new Date()): number {

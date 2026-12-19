@@ -1,0 +1,105 @@
+import { useEffect, useRef, useState } from "react";
+import type { Lookup, Student } from "../../api";
+import { CHECK, Kbd } from "../../components/Brand";
+import { StepFrame, inField } from "./Record";
+
+/** ② 분류, ⑤ 조치: 2열 타일. 숫자 키로 켜고 끄고 Enter로 다음. 조치 "기타"는 메모 줄을 연다 */
+export function TileStep(props: {
+  dir: "fwd" | "bwd";
+  title: string;
+  lead: string;
+  students: Student[];
+  items: Lookup[];
+  selected: number[];
+  onChange: (ids: number[]) => void;
+  memo?: { value: string; onChange: (v: string) => void };
+  required?: string;
+  onBack: () => void;
+  onNext: () => void;
+}) {
+  const [warn, setWarn] = useState(false);
+  const latest = useRef(props);
+  latest.current = props;
+
+  const toggle = (id: number) => {
+    const p = latest.current;
+    p.onChange(p.selected.includes(id) ? p.selected.filter((x) => x !== id) : [...p.selected, id]);
+    setWarn(false);
+  };
+
+  const next = () => {
+    const p = latest.current;
+    if (p.required && p.selected.length === 0) {
+      setWarn(true);
+      return;
+    }
+    p.onNext();
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      if (e.key === "Enter" && !e.ctrlKey && (!inField(e) || (e.target as HTMLElement).dataset.memo)) {
+        e.preventDefault();
+        next();
+        return;
+      }
+      if (inField(e) || e.ctrlKey || e.altKey || e.metaKey) return;
+      const n = Number.parseInt(e.key, 10);
+      const item = latest.current.items[n - 1];
+      if (n >= 1 && item) {
+        e.preventDefault();
+        toggle(item.id);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const count = props.memo ? [...props.memo.value].length : 0;
+
+  return (
+    <StepFrame
+      dir={props.dir}
+      students={props.students}
+      title={props.title}
+      lead={props.lead}
+      onBack={props.onBack}
+      next={{ label: "다음", keys: "Enter", onClick: next }}
+      note={warn && props.required ? <span className="err2" role="alert">{props.required}</span> : undefined}
+    >
+      <div className="tiles" role="group" aria-label={props.title}>
+        {props.items.map((it, i) => {
+          const on = props.selected.includes(it.id);
+          return (
+            <button type="button" key={it.id} className="tile" aria-pressed={on} onClick={() => toggle(it.id)}>
+              {i < 9 && <span className="no">{i + 1}</span>}
+              <span>{it.name}</span>
+              <span className="tick">{CHECK}</span>
+            </button>
+          );
+        })}
+      </div>
+      {props.memo && (
+        <div className="memo">
+          <label htmlFor="memo-in">기타 조치</label>
+          <input
+            id="memo-in"
+            data-memo="1"
+            autoFocus
+            maxLength={500}
+            value={props.memo.value}
+            onChange={(e) => props.memo?.onChange(e.target.value)}
+            placeholder="어떤 조치를 했는지 짧게"
+          />
+          <span className="cnt">{count} / 500</span>
+        </div>
+      )}
+      <p className="helper">
+        <span><Kbd>{`1~${Math.min(9, props.items.length)}`}</Kbd> 고르기</span>
+        <span><Kbd>Enter</Kbd> 다음</span>
+      </p>
+    </StepFrame>
+  );
+}

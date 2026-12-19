@@ -60,7 +60,7 @@ mod dpapi {
 
     use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Cryptography::{
-        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+        CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
     };
     use zeroize::Zeroizing;
 
@@ -149,7 +149,10 @@ mod tests {
     fn dpapi_round_trip_hides_the_key() {
         let key = generate_key().unwrap();
         let blob = Dpapi.wrap(&key[..]).unwrap();
-        assert!(!blob.windows(KEY_LEN).any(|w| w == &key[..]), "감싼 값에 평문 키가 보이면 안 됨");
+        assert!(
+            !blob.windows(KEY_LEN).any(|w| w == &key[..]),
+            "감싼 값에 평문 키가 보이면 안 됨"
+        );
         let back = Dpapi.unwrap(&blob).unwrap();
         assert_eq!(&back[..], &key[..]);
     }

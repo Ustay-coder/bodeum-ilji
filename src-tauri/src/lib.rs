@@ -4,6 +4,7 @@
 //! S2: 시작할 때 암호화 DB(SQLCipher)와 DPAPI 키를 열거나 처음 만든다.
 //! S3: 스키마 v1과 기본 분류·조치 목록, 학년도 규칙.
 //! S4: 최초 설정, 학생 명부, 엑셀 가져오기, 바로 추가.
+//! S5: 상담 기록 6단계(학생 찾기, 저장, 여러 학생), 임시 저장. 학교명 첫 화면 대신 첫 실행 안내.
 //! Tech Spec C, E, G 참고.
 
 pub mod app_error;
@@ -11,9 +12,11 @@ pub mod chosung;
 pub mod commands;
 pub mod db;
 pub mod error;
+pub mod records;
 pub mod roster_import;
 pub mod schema;
 pub mod school_year;
+pub mod search;
 pub mod secure;
 pub mod storage;
 pub mod students;
@@ -36,7 +39,7 @@ pub struct AppDb {
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct AppStatus {
     pub version: &'static str,
-    /// 처음 설정(학교명)을 마쳤는지
+    /// 첫 실행 안내(명부 가져오기 또는 명부 없이 시작)를 마쳤는지
     pub initialized: bool,
     /// 명부에 학생이 있는지. 없으면 처음 흐름에서 명부 가져오기를 보여준다
     pub has_students: bool,
@@ -51,10 +54,13 @@ pub fn status_of(db: &AppDb) -> AppStatus {
     let guard = db.conn.lock().ok();
     let conn = guard.as_ref().and_then(|g| g.as_ref());
     let school_name = conn.and_then(|c| students::school_name(c).ok().flatten());
+    let has_students = conn.is_some_and(commands::has_students);
+    let onboarded = conn.is_some_and(|c| students::onboarded(c).unwrap_or(false));
     AppStatus {
         version: env!("CARGO_PKG_VERSION"),
-        initialized: school_name.is_some(),
-        has_students: conn.is_some_and(commands::has_students),
+        // S4까지 학교명을 넣었거나 학생이 있으면 이미 시작한 것으로 본다
+        initialized: onboarded || has_students || school_name.is_some(),
+        has_students,
         school_name,
         storage_ready: conn.is_some(),
         open_error: db.open_error,
@@ -117,6 +123,15 @@ pub fn run() {
             commands::student_list,
             commands::student_update,
             commands::student_set_status,
+            commands::onboarding_done,
+            commands::student_search,
+            commands::students_get,
+            commands::lookup_list,
+            commands::record_create,
+            commands::record_list_range,
+            commands::draft_get,
+            commands::draft_save,
+            commands::draft_clear,
         ])
         .run(tauri::generate_context!())
         .expect("보듬일지를 시작하지 못했습니다");
