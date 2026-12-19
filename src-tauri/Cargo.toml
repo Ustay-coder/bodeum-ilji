@@ -29,6 +29,9 @@ thiserror = "2"
 hex = "0.4"
 tauri-plugin-dialog = "2"
 calamine = "0.40"
+# 열기 암호가 걸린 나이스 명부 엑셀 풀기: SQLCipher가 이미 넣은 OpenSSL을 같이 쓰고, OLE 파일은 calamine과 같은 cfb로 읽는다
+openssl = "0.10"
+cfb = "0.17"
 rust_xlsxwriter = "0.106"
 
 [target.'cfg(windows)'.dependencies]
