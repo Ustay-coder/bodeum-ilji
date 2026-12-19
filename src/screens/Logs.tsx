@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, seatShort, type Filter, type Lookup, type RecordRow, type SearchResult } from "../api";
+import { api, type Filter, type Lookup, type RecordRow, type SearchResult } from "../api";
 import { Kbd } from "../components/Brand";
 import { ExportDialog } from "../components/ExportDialog";
 import { RecordPanel } from "../components/RecordPanel";
@@ -318,9 +318,6 @@ export function Logs(props: {
                   >
                     <span className="tm">{hm(r.occurred_at)}</span>
                     <span className="who">
-                      <span className="st">
-                        {seatShort(r.student)}
-                      </span>
                       <span className="nm">{r.student.name}</span>
                     </span>
                     <span className="cat" title={r.categories.join(", ")}>
@@ -392,8 +389,6 @@ function describe(v: LogsView, cats: Lookup[], acts: Lookup[]) {
 /** 기간 말고 켠 조건: 2학년 · 3반 · 감염병 · ‘두통’ */
 function condParts(v: LogsView, cats: Lookup[], acts: Lookup[]) {
   const parts = [
-    ...v.grades.map((g) => `${g}학년`),
-    ...v.classes.map((c) => `${c}반`),
     ...cats.filter((c) => v.cats.includes(c.id)).map((c) => c.name),
     ...acts.filter((a) => v.acts.includes(a.id)).map((a) => a.name),
   ];
@@ -472,7 +467,7 @@ function Chip(props: { on: boolean; onClick: () => void; children: string }) {
 }
 const toggle = (list: number[], id: number) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
-/** 필터 창: 학년·반·분류·조치 칩. 누르는 즉시 목록에 반영 */
+/** 필터 창: 분류·조치 칩. 누르는 즉시 목록에 반영 */
 function FilterPopover(props: {
   view: LogsView;
   cats: Lookup[];
@@ -500,26 +495,6 @@ function FilterPopover(props: {
     <>
       <div className="clickaway" onClick={props.onClose} />
       <div className="pop filterpop" role="dialog" aria-label="필터">
-        {sec(
-          "학년",
-          [1, 2, 3, 4, 5, 6].map((g) => (
-            <Chip key={g} on={view.grades.includes(g)} onClick={() => props.onChange({ grades: toggle(view.grades, g) })}>
-              {`${g}학년`}
-            </Chip>
-          )),
-          () => props.onChange({ grades: [] }),
-          view.grades.length === 0,
-        )}
-        {sec(
-          "반",
-          Array.from({ length: 12 }, (_, i) => i + 1).map((c) => (
-            <Chip key={c} on={view.classes.includes(c)} onClick={() => props.onChange({ classes: toggle(view.classes, c) })}>
-              {`${c}반`}
-            </Chip>
-          )),
-          () => props.onChange({ classes: [] }),
-          view.classes.length === 0,
-        )}
         {sec(
           "분류",
           props.cats.map((c) => (

@@ -3,11 +3,8 @@ import {
   api,
   currentSchoolYear,
   isAppError,
-  seatLabel,
-  sexLabel,
   statusLabel,
   type RosterRow,
-  type Sex,
   type Status,
   type Student,
   type YearCount,
@@ -17,43 +14,34 @@ import { CHEV_D, CHEV_R, EmptyCard, ICON_FIND, ICON_PEOPLE, Modal, SEARCH, SideP
 import { Mark } from "./Logs";
 import { md } from "../time";
 
-const GRADES = ["전체", "1학년", "2학년", "3학년", "4학년", "5학년", "6학년"];
-/** 학년이 빈 학생만 보는 탭 (그런 학생이 있을 때만 보임) */
-const NO_GRADE = 7;
+/** 이름 첫 글자의 초성으로 묶는다 (가나다 묶음). 쌍자음은 홑자음 묶음에, 한글이 아니면 "기타" */
+const CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+const FOLD: Record<string, string> = { ㄲ: "ㄱ", ㄸ: "ㄷ", ㅃ: "ㅂ", ㅆ: "ㅅ", ㅉ: "ㅈ" };
+export function initialGroup(name: string): string {
+  const c = name.trim().charCodeAt(0);
+  if (c >= 0xac00 && c <= 0xd7a3) {
+    const ch = CHO[Math.floor((c - 0xac00) / 588)];
+    return FOLD[ch] ?? ch;
+  }
+  return "기타";
+}
 
-/** 이름·초성·"2-3-15"·"2315" (상담 기록 ①과 같은 규칙) */
+/** 이름·초성 (상담 기록 ①과 같은 규칙) */
 export function matches(r: RosterRow, raw: string): boolean {
   const q = raw.replace(/\s+/g, "");
   if (!q) return true;
-  const s = r.student;
   if (/^[ㄱ-ㅎ]+$/.test(q)) return r.chosung.includes(q);
-  const parts = raw.trim().split(/[-\s.]+/).filter(Boolean);
-  if (parts.every((p) => /^\d+$/.test(p))) {
-    let g: number | undefined, c: number | undefined, n: number | undefined;
-    if (parts.length >= 2) [g, c, n] = parts.map(Number);
-    else {
-      const d = parts[0];
-      if (d.length === 1) g = +d;
-      else if (d.length === 3) [g, c, n] = [+d[0], +d[1], +d[2]];
-      else if (d.length === 4) [g, c, n] = [+d[0], +d[1], +d.slice(2)];
-      else if (d.length === 5) [g, c, n] = [+d[0], +d.slice(1, 3), +d.slice(3)];
-      else if (d.length === 2) [g, c] = [+d[0], +d[1]];
-      else return false;
-    }
-    return (g === undefined || s.grade === g) && (c === undefined || s.class_no === c) && (n === undefined || s.number === n);
-  }
-  return s.name.replace(/\s+/g, "").includes(q);
+  return r.student.name.replace(/\s+/g, "").includes(q);
 }
 
 /**
- * UI-07 학생 명부 (사이드바, 12-19 김지안): 학년 탭 + 검색, 요약 줄(학년도·재학·전출/졸업·학생 추가),
- * 반별 카드. 줄을 누르면 오른쪽 패널(정보·상담 건수·이력). 학생은 지우지 않고 전출·졸업으로만 처리.
+ * UI-07 학생 명부 (사이드바, 12-19 김지안): 검색, 요약 줄(학년도·재학·전출/졸업·학생 추가),
+ * 가나다 묶음 카드. 학생은 이름만 (12-19 김지안: 학년·반·번호 개념 없앰). 줄을 누르면 오른쪽 패널(정보·상담 건수·이력). 학생은 지우지 않고 전출·졸업으로만 처리.
  */
 export function Students(props: { toast: ShowToast; onImport: () => void; onHistory: (studentId: number) => void }) {
   const [years, setYears] = useState<YearCount[] | null>(null);
   const [year, setYear] = useState(currentSchoolYear());
   const [inactive, setInactive] = useState(false);
-  const [grade, setGrade] = useState(0);
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<RosterRow[] | null>(null);
   const [error, setError] = useState(false);
@@ -86,33 +74,28 @@ export function Students(props: { toast: ShowToast; onImport: () => void; onHist
   }, [year, inactive, reload]);
 
   const yc = years?.find((y) => y.school_year === year);
+  // 가나다순 (초성 묶음이 붙어 있도록 화면에서도 한 번 더 정렬)
   const shown = useMemo(
-    () =>
-      (rows ?? []).filter(
-        (r) =>
-          (q.trim() ? true : grade === 0 || (grade === NO_GRADE ? r.student.grade === null : r.student.grade === grade)) &&
-          matches(r, q),
-      ),
-    [rows, grade, q],
+    () => (rows ?? []).filter((r) => matches(r, q)).sort((a, b) => a.student.name.localeCompare(b.student.name, "ko")),
+    [rows, q],
   );
-  const hasNoGrade = useMemo(() => (rows ?? []).some((r) => r.student.grade === null), [rows]);
   const more = useProgressive(shown.length, shown);
-  // 나눠 그려도 반 인원은 전체 기준
-  const perClass = useMemo(() => {
+  // 나눠 그려도 묶음 인원은 전체 기준. 명부는 이름순이라 같은 초성이 붙어 있다
+  const perGroup = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of shown) {
-      const k = `${r.student.grade ?? "x"}-${r.student.class_no ?? "x"}`;
+      const k = initialGroup(r.student.name);
       m.set(k, (m.get(k) ?? 0) + 1);
     }
     return m;
   }, [shown]);
-  const classes = useMemo(() => {
-    const out: { key: string; label: string; rows: RosterRow[] }[] = [];
+  const groups = useMemo(() => {
+    const out: { key: string; rows: RosterRow[] }[] = [];
     for (const r of shown.slice(0, more.n)) {
-      const key = `${r.student.grade ?? "x"}-${r.student.class_no ?? "x"}`;
+      const key = initialGroup(r.student.name);
       const last = out[out.length - 1];
       if (last && last.key === key) last.rows.push(r);
-      else out.push({ key, label: groupLabel(r.student), rows: [r] });
+      else out.push({ key, rows: [r] });
     }
     return out;
   }, [shown, more.n]);
@@ -124,7 +107,7 @@ export function Students(props: { toast: ShowToast; onImport: () => void; onHist
     <>
       <h1 className="h1">학생 명부</h1>
       {noRoster ? (
-        <EmptyCard icon={ICON_PEOPLE} title="아직 명부가 없어요" sub="나이스에서 받은 학생 명부 엑셀을 가져오면 학년·반별로 정리돼요">
+        <EmptyCard icon={ICON_PEOPLE} title="아직 명부가 없어요" sub="나이스에서 받은 명부 엑셀을 가져오면 이름만 골라 등록해요">
           <button type="button" className="b1 sm" onClick={props.onImport}>
             엑셀 명부 가져오기
           </button>
@@ -135,22 +118,12 @@ export function Students(props: { toast: ShowToast; onImport: () => void; onHist
       ) : (
         <>
           <div className="lbar">
-            <div className="tabs2" role="tablist" aria-label="학년">
-              {(hasNoGrade ? [...GRADES, "학년 없음"] : GRADES).map((g, i) => (
-                <button key={g} type="button" role="tab" aria-selected={grade === i && !q.trim()} onClick={() => {
-                  setGrade(i);
-                  setQ("");
-                }}>
-                  {g}
-                </button>
-              ))}
-            </div>
             <label className={`finder solo ${q ? "wide" : ""}`}>
               <span className="fq">
                 {SEARCH}
                 <input
                   aria-label="학생 찾기"
-                  placeholder="이름·초성·2-3-15"
+                  placeholder="이름·초성"
                   maxLength={30}
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
@@ -226,16 +199,16 @@ export function Students(props: { toast: ShowToast; onImport: () => void; onHist
           {rows && shown.length === 0 && (
             <EmptyCard
               icon={ICON_FIND}
-              title={q.trim() ? "찾는 학생이 없어요" : inactive ? "전출·졸업한 학생이 없어요" : "이 학년에는 학생이 없어요"}
-              sub={q.trim() ? "이름, 초성, 2-3-15 처럼 찾아 보세요" : undefined}
+              title={q.trim() ? "찾는 학생이 없어요" : inactive ? "전출·졸업한 학생이 없어요" : "재학 중인 학생이 없어요"}
+              sub={q.trim() ? "이름이나 초성(ㄱㅁㅈ)으로 찾아 보세요" : undefined}
             />
           )}
           <div className="days">
-            {classes.map((c) => (
-              <section key={c.key} aria-label={c.label}>
+            {groups.map((c) => (
+              <section key={c.key} aria-label={`${c.key} 묶음`}>
                 <div className="dayh">
-                  <span className="t">{c.label}</span>
-                  <span className="n">{perClass.get(c.key) ?? c.rows.length}명</span>
+                  <span className="t">{c.key}</span>
+                  <span className="n">{perGroup.get(c.key) ?? c.rows.length}명</span>
                 </div>
                 <div className="day2">
                   {c.rows.map((r) => (
@@ -245,12 +218,10 @@ export function Students(props: { toast: ShowToast; onImport: () => void; onHist
                       className={`srow ${openId === r.student.id ? "sel" : ""} ${inactive ? "out" : ""}`}
                       onClick={() => setOpenId(r.student.id)}
                     >
-                      <span className="no">{r.student.number != null ? `${r.student.number}번` : ""}</span>
                       <span className="nm">
                         <span>{/^[ㄱ-ㅎ]+$/.test(q.trim()) ? r.student.name : <Mark text={r.student.name} word={q.trim()} />}</span>
                         {r.student.status !== "enrolled" && <span className="tag">{statusLabel(r.student.status)}</span>}
                       </span>
-                      <span className="sx">{sexLabel(r.student.sex)}</span>
                       <span className="cnt">
                         상담 {r.count ? <b>{r.count}건</b> : <span className="none">없음</span>}
                       </span>
@@ -285,11 +256,10 @@ export function Students(props: { toast: ShowToast; onImport: () => void; onHist
           onAdded={(s) => {
             setAdding(false);
             setInactive(false);
-            setGrade(s.grade ?? NO_GRADE);
             setQ("");
             setYear(s.school_year);
             setReload((n) => n + 1);
-            props.toast({ title: `${s.name} 학생을 추가했어요`, detail: seatLabel(s) || undefined, ms: 3500 });
+            props.toast({ title: `${s.name} 학생을 추가했어요`, ms: 3500 });
           }}
           onOpenExisting={(id) => {
             setAdding(false);
@@ -338,37 +308,22 @@ function AddMenu(props: { onOne: () => void; onImport: () => void; onClose: () =
   );
 }
 
-type Draft = { name: string; grade: string; class_no: string; number: string; sex: Sex | null; status: Status };
-const toDraft = (s?: Student): Draft => ({
-  name: s?.name ?? "",
-  grade: s?.grade != null ? String(s.grade) : "",
-  class_no: s?.class_no != null ? String(s.class_no) : "",
-  number: s?.number != null ? String(s.number) : "",
-  sex: s?.sex ?? null,
-  status: s?.status ?? "enrolled",
-});
-/** 이름만 필수. 학년·반·번호는 비워도 되고, 넣으면 범위를 본다 (12-19 김지안) */
+type Draft = { name: string; status: Status };
+const toDraft = (s?: Student): Draft => ({ name: s?.name ?? "", status: s?.status ?? "enrolled" });
 function check(d: Draft): string | null {
-  const n = (v: string, lo: number, hi: number) => !v || (/^\d+$/.test(v) && +v >= lo && +v <= hi);
   if (!d.name.trim()) return "이름을 넣어 주세요.";
-  if (!n(d.grade, 1, 6)) return "학년은 1~6 사이로 넣어 주세요.";
-  if (!n(d.class_no, 1, 30)) return "반은 1~30 사이로 넣어 주세요.";
-  if (!n(d.number, 1, 99)) return "번호는 1~99 사이로 넣어 주세요.";
   return null;
 }
-const numOrNull = (v: string) => (v.trim() ? +v : null);
-const toInput = (d: Draft, schoolYear: number) => ({
+/** 이름만 바꾼다. 예전 명부에서 들어온 학년·반·번호·성별 값은 보이지 않게 그대로 둔다 */
+const toInput = (d: Draft, schoolYear: number, keep?: Student) => ({
   school_year: schoolYear,
-  grade: numOrNull(d.grade),
-  class_no: numOrNull(d.class_no),
-  number: numOrNull(d.number),
+  grade: keep?.grade ?? null,
+  class_no: keep?.class_no ?? null,
+  number: keep?.number ?? null,
   name: d.name.trim(),
-  sex: d.sex,
+  sex: keep?.sex ?? null,
 });
-/** 명부 반 묶음 이름: "2학년 3반", 빈 칸은 빼고, 모두 비면 "학년·반 없음" */
-function groupLabel(s: Student): string {
-  return [s.grade != null && `${s.grade}학년`, s.class_no != null && `${s.class_no}반`].filter(Boolean).join(" ") || "학년·반 없음";
-}
+const DUP_MSG = "같은 이름의 학생이 이미 있어요. 다른 학생이면 이름 뒤에 구분 글자를 붙여 주세요 (예: 김민준A).";
 
 function Seg<T extends string>(props: {
   label: string;
@@ -441,14 +396,14 @@ function StudentPanel(props: { row: RosterRow; onClose: () => void; onHistory: (
     setBusy(true);
     setErr(null);
     try {
-      let out = await api.studentUpdate(s.id, toInput(d, s.school_year));
+      let out = await api.studentUpdate(s.id, toInput(d, s.school_year, s));
       if (d.status !== s.status) out = await api.studentSetStatus(s.id, d.status);
       setBusy(false);
       setEdit(false);
       props.onSaved(out);
     } catch (e) {
       setBusy(false);
-      setErr(isAppError(e) && e.code === "DUPLICATE_STUDENT" ? "같은 학생이 이미 있어요." : "저장하지 못했어요. 다시 해 주세요.");
+      setErr(isAppError(e) && e.code === "DUPLICATE_STUDENT" ? DUP_MSG : "저장하지 못했어요. 다시 해 주세요.");
     }
   }
 
@@ -483,7 +438,7 @@ function StudentPanel(props: { row: RosterRow; onClose: () => void; onHistory: (
         <div>
           <div className="p-name">{s.name}</div>
           <div className="p-meta">
-            {[`${s.school_year}학년도 ${seatLabel(s)}`.trim(), sexLabel(s.sex), statusLabel(s.status)].filter(Boolean).join(" · ")}
+            {`${s.school_year}학년도 · ${statusLabel(s.status)}`}
           </div>
         </div>
         <button type="button" className="xbtn" aria-label="닫기" onClick={props.onClose}>
@@ -500,8 +455,6 @@ function StudentPanel(props: { row: RosterRow; onClose: () => void; onHistory: (
               </button>
             </div>
             {info("이름", s.name)}
-            {info("학년·반", seatLabel(s))}
-            {info("성별", sexLabel(s.sex))}
             {info("상태", statusLabel(s.status))}
           </div>
           <div className="p-hist">
@@ -527,20 +480,12 @@ function StudentPanel(props: { row: RosterRow; onClose: () => void; onHistory: (
           }}
         >
           <Field label="이름" value={d.name} autoFocus onChange={(v) => setD({ ...d, name: v })} />
-          <div className="row3">
-            <Field label="학년" opt num value={d.grade} onChange={(v) => setD({ ...d, grade: v })} max={1} />
-            <Field label="반" opt num value={d.class_no} onChange={(v) => setD({ ...d, class_no: v })} />
-            <Field label="번호" opt num value={d.number} onChange={(v) => setD({ ...d, number: v })} />
-          </div>
-          <div className="row2">
-            <Seg label="성별" clearable value={d.sex} options={[["F", "여"], ["M", "남"]]} onChange={(v) => setD({ ...d, sex: v })} />
-            <Seg
-              label="상태"
-              value={d.status}
-              options={[["enrolled", "재학"], ["transferred", "전출"], ["graduated", "졸업"]]}
-              onChange={(v) => v && setD({ ...d, status: v })}
-            />
-          </div>
+          <Seg
+            label="상태"
+            value={d.status}
+            options={[["enrolled", "재학"], ["transferred", "전출"], ["graduated", "졸업"]]}
+            onChange={(v) => v && setD({ ...d, status: v })}
+          />
           <p className="helper">전출·졸업으로 바꾸면 검색에 나오지 않지만, 상담 기록은 그대로 남아요.</p>
         </div>
       )}
@@ -570,7 +515,7 @@ function AddOne(props: { year: number; onClose: () => void; onAdded: (s: Student
     } catch (e) {
       setBusy(false);
       if (isAppError(e) && e.code === "DUPLICATE_STUDENT") {
-        setErr(d.grade && d.class_no && d.number ? `${d.grade}학년 ${d.class_no}반 ${d.number}번 학생이 이미 있어요.` : "같은 학생이 이미 있어요.");
+        setErr(DUP_MSG);
         setDup(e.student_id);
       } else setErr("추가하지 못했어요. 다시 해 주세요.");
     }
@@ -615,13 +560,7 @@ function AddOne(props: { year: number; onClose: () => void; onAdded: (s: Student
         }}
       >
         <Field label="이름" value={d.name} autoFocus onChange={(v) => setD({ ...d, name: v })} />
-        <div className="row4">
-          <Field label="학년" opt num value={d.grade} onChange={(v) => setD({ ...d, grade: v })} max={1} />
-          <Field label="반" opt num value={d.class_no} onChange={(v) => setD({ ...d, class_no: v })} />
-          <Field label="번호" opt num value={d.number} onChange={(v) => setD({ ...d, number: v })} />
-          <Seg label="성별" clearable value={d.sex} options={[["F", "여"], ["M", "남"]]} onChange={(v) => setD({ ...d, sex: v })} />
-        </div>
-        <p className="helper">같은 학년·반·번호 학생이 있으면 알려 드려요.</p>
+        <p className="helper">이름이 같은 학생이 있으면 알려 드려요. 동명이인은 김민준A처럼 구분 글자를 붙여 주세요.</p>
       </div>
     </Modal>
   );

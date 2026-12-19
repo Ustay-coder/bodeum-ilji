@@ -197,7 +197,9 @@ pub fn migrate(conn: &mut Connection) -> Result<(), OpenError> {
                 .map_err(|_| OpenError::Storage)?;
         }
         let broken: i64 = tx
-            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))
+            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+                r.get(0)
+            })
             .map_err(|_| OpenError::Storage)?;
         if broken > 0 {
             return Err(OpenError::Storage);
@@ -311,8 +313,15 @@ mod tests {
         // 이제 이름만으로 넣을 수 있고, 바깥 키 검사도 그대로 살아 있다
         c.execute("INSERT INTO student (school_year, name, name_chosung, created_at, updated_at) VALUES (2026, '가', 'ㄱ', 0, 0)", []).unwrap();
         assert!(c.execute("INSERT INTO counseling_record (student_id, occurred_at, body, created_at, updated_at) VALUES (999, 0, '내용', 0, 0)", []).is_err());
-        assert!(add_student(&c, 2, 3, 15).is_err(), "같은 자리는 여전히 한 명");
-        let fk_problems: i64 = c.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0)).unwrap();
+        assert!(
+            add_student(&c, 2, 3, 15).is_err(),
+            "같은 자리는 여전히 한 명"
+        );
+        let fk_problems: i64 = c
+            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
         assert_eq!(fk_problems, 0);
     }
 

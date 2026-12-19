@@ -109,31 +109,7 @@ pub fn search(conn: &Connection, q: &str, school_year: i64) -> AppResult<Vec<Stu
     if q.is_empty() {
         return recent(conn);
     }
-    let seats = parse_seat(&q);
-    if !seats.is_empty() {
-        let mut hits: Vec<Student> = Vec::new();
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {COLUMNS} FROM student WHERE school_year = {YEAR} AND status = 'enrolled'
-               AND grade = ?2 AND (?3 IS NULL OR class_no = ?3) AND (?4 IS NULL OR number = ?4)
-             ORDER BY grade, class_no, number LIMIT ?5"
-        ))?;
-        // 번호까지 다 맞는 후보를 먼저 보여준다
-        let mut ordered = seats.clone();
-        ordered.sort_by_key(|s| (s.number.is_none(), s.class_no.is_none()));
-        for s in ordered {
-            let rows = stmt.query_map(
-                (school_year, s.grade, s.class_no, s.number, MAX_HITS as i64),
-                row_to_student,
-            )?;
-            for r in rows {
-                let r = r?;
-                if hits.len() < MAX_HITS && !hits.iter().any(|h| h.id == r.id) {
-                    hits.push(r);
-                }
-            }
-        }
-        return Ok(hits);
-    }
+    // 학생은 이름으로만 찾는다 (12-19 김지안: 학년·반·번호 개념 없앰)
     let compact: String = q.chars().filter(|c| !c.is_whitespace()).collect();
     let (col, pat) = if is_initials(&compact) {
         ("name_chosung", like_escape(&compact))
@@ -207,18 +183,19 @@ mod tests {
     }
 
     #[test]
-    fn finds_by_name_part_initials_and_seat() {
+    fn finds_by_name_part_and_initials() {
         let c = db();
         seed(&c);
         assert_eq!(names(&search(&c, "하늘", 2026).unwrap()), ["김하늘"]);
         assert_eq!(names(&search(&c, "ㄱㅎㄴ", 2026).unwrap()), ["김하늘"]);
         assert_eq!(
             names(&search(&c, "ㄱㅎ", 2026).unwrap()),
-            ["김한결", "김하늘"]
+            ["김하늘", "김한결"]
         );
-        assert_eq!(names(&search(&c, "2-3-15", 2026).unwrap())[0], "김하늘");
-        assert_eq!(names(&search(&c, "2315", 2026).unwrap())[0], "김하늘");
-        assert_eq!(names(&search(&c, "21005", 2026).unwrap())[0], "하윤");
+        assert!(
+            search(&c, "2-3-15", 2026).unwrap().is_empty(),
+            "번호로는 찾지 않음"
+        );
         // 이름 앞부분이 맞는 학생이 먼저
         assert_eq!(names(&search(&c, "하", 2026).unwrap())[0], "하윤");
     }
@@ -261,6 +238,5 @@ mod tests {
             create(&c, &input(1, 1, n, &format!("가상{n}"))).unwrap();
         }
         assert_eq!(search(&c, "가상", 2026).unwrap().len(), MAX_HITS);
-        assert_eq!(search(&c, "1-1", 2026).unwrap().len(), MAX_HITS);
     }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, seatShort, sexLabel, type Filter, type RecordRow } from "../api";
+import { api, type Filter, type RecordRow } from "../api";
 import { Kbd, Wordmark } from "../components/Brand";
 import { useEsc } from "../components/Ui";
 import { WD, hm, pad, type Range } from "../time";
@@ -133,8 +133,6 @@ export function PrintPreview(props: { job: PrintJob; schoolName: string | null; 
                 <colgroup>
                   <col style={{ width: land ? 104 : 74 }} />
                   <col style={{ width: 72 }} />
-                  <col style={{ width: 60 }} />
-                  <col style={{ width: 40 }} />
                   <col style={{ width: land ? 104 : 76 }} />
                   <col style={{ width: land ? 104 : 76 }} />
                   <col />
@@ -143,9 +141,7 @@ export function PrintPreview(props: { job: PrintJob; schoolName: string | null; 
                 <thead>
                   <tr>
                     <th>일시</th>
-                    <th>학년반번호</th>
                     <th>이름</th>
-                    <th>성별</th>
                     <th>분류</th>
                     <th>주호소</th>
                     <th>상담 내용</th>
@@ -156,11 +152,7 @@ export function PrintPreview(props: { job: PrintJob; schoolName: string | null; 
                   {rows.map((r) => (
                     <tr key={r.id}>
                       <td>{when(r.occurred_at)}</td>
-                      <td className="nw">
-                        {seatShort(r.student)}
-                      </td>
                       <td>{r.student.name}</td>
-                      <td>{sexLabel(r.student.sex)}</td>
                       <td>{r.categories.join(", ")}</td>
                       <td>{r.chief_complaint ?? ""}</td>
                       <td className="pre">{r.body}</td>

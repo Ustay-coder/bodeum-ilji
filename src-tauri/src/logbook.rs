@@ -649,12 +649,12 @@ mod tests {
 
         let r = roster(&c, 2026, false).unwrap();
         assert_eq!(r.len(), 2);
-        assert_eq!(r[0].student.name, "박서준"); // 1학년 먼저
-        assert_eq!(r[0].count, 0);
-        assert_eq!(r[1].count, 1);
-        assert_eq!(r[1].last_at, Some(T));
-        assert_eq!(r[1].last_complaint.as_deref(), Some("두통"));
-        assert_eq!(r[1].chosung, "ㄱㅎㄴ");
+        assert_eq!(r[0].student.name, "김하늘"); // 이름 가나다순
+        assert_eq!(r[1].count, 0);
+        assert_eq!(r[0].count, 1);
+        assert_eq!(r[0].last_at, Some(T));
+        assert_eq!(r[0].last_complaint.as_deref(), Some("두통"));
+        assert_eq!(r[0].chosung, "ㄱㅎㄴ");
         let out = roster(&c, 2026, true).unwrap();
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].student.status, Status::Transferred);

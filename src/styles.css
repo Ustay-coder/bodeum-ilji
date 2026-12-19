@@ -259,7 +259,10 @@ button { font: inherit; }
 .sr { display: flex; align-items: center; gap: 16px; width: 100%; height: 52px; padding: 0 20px; border: 0; border-top: 1px solid var(--line-soft); background: #fff; cursor: pointer; text-align: left; font-size: 16px; color: var(--text); }
 .sr:first-of-type { border-top: 0; }
 .sr.on { background: var(--sel); }
-.sr .nm { width: 104px; }
+.sr .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srnew { color: var(--accent-strong); }
+.srnew .plus { width: 24px; height: 24px; flex: none; border-radius: 12px; background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; font-size: 16px; }
+.srnew .nm b { font-weight: 500; }
 .sr .st { width: 136px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sr .sx { width: 32px; color: var(--muted); }
 .sr .ck { margin-left: auto; font-size: 13px; color: var(--accent); }
@@ -426,11 +429,24 @@ button { font: inherit; }
 .col .cell { height: 34px; display: flex; align-items: center; padding: 0 10px; border-left: 1px solid var(--line-soft); border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .col .cell.hd { font-size: 12px; color: var(--faint); }
 .col.unused .cell { color: var(--faint); }
+/* 이름 열 고르기 (12-19 김지안: 이름만 받음). 열 전체가 누름 영역 */
+button.col.pick { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 8px 8px 0 0; }
+.col.pick .ctag { height: 32px; display: flex; align-items: center; padding: 0 10px; border-radius: 8px 8px 0 0; border: 1px dashed var(--field); font-size: 14px; color: var(--faint); }
+.col.pick.unused:hover .ctag::after { content: "이름으로"; }
+.col.pick.unused:hover .cell { color: var(--sub); }
+.col.pick.on .ctag { border: 1px solid #dcd8f3; background: #eeecf8; color: #2e2766; font-weight: 500; }
+.col.pick.on .cell { color: var(--text); }
+.col.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sheet .fadeout { height: 24px; margin: -24px -20px 0; position: relative; background: linear-gradient(rgba(255,255,255,0), #fff); }
 
 /* 03 확인·등록 */
 .h1 .num { color: var(--accent); font-variant-numeric: tabular-nums; }
 .regcard { border: 1px solid var(--line); border-radius: 16px; background: #fff; padding: 0 24px; }
+.samecard { padding: 4px 24px 8px; }
+.samehead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 0 10px; font-size: 15px; }
+.samerow { display: flex; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.samerow .sn { width: 160px; flex: none; }
+.samerow .sr { flex: 1; min-width: 0; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .yearq { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 .yearq .seg3 { display: inline-flex; border: 1px solid var(--field); border-radius: 10px; overflow: hidden; }
 .yearq .seg3 button { height: 36px; padding: 0 14px; border: 0; background: #fff; font-size: 14px; color: var(--sub); cursor: pointer; }

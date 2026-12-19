@@ -12,7 +12,6 @@ use serde::Serialize;
 use crate::app_error::{AppError, AppResult};
 use crate::logbook::{Filter, filter_sql};
 use crate::records::{RecordRow, select_rows};
-use crate::students::Sex;
 
 /// 한 번에 내보내는 최대 기록 수 (한 학교 몇 년치보다 넉넉하게)
 pub const EXPORT_MAX: i64 = 100_000;
@@ -45,13 +44,10 @@ pub fn print_rows(conn: &Connection, f: &Filter) -> AppResult<PrintRows> {
     Ok(PrintRows { items, truncated })
 }
 
-const HEADERS: [(&str, f64); 11] = [
+/// 학생은 이름만 (12-19 김지안: 학년·반·번호·성별 열 없앰)
+const HEADERS: [(&str, f64); 7] = [
     ("일시", 17.0),
-    ("학년", 6.0),
-    ("반", 5.0),
-    ("번호", 6.0),
     ("이름", 10.0),
-    ("성별", 6.0),
     ("분류", 18.0),
     ("주호소", 20.0),
     ("상담 내용", 60.0),
@@ -117,27 +113,13 @@ fn build(list: &[RecordRow], utc_offset_min: i64) -> Result<Workbook, rust_xlsxw
         let local_s = r.occurred_at.div_euclid(1000) + utc_offset_min * 60;
         let dt = ExcelDateTime::from_timestamp(local_s)?;
         ws.write_datetime_with_format(row, 0, &dt, &when)?;
-        let s = &r.student;
-        // 학년·반·번호가 빈 학생은 칸을 비워 둔다
-        for (col, v) in [(1, s.grade), (2, s.class_no), (3, s.number)] {
-            match v {
-                Some(v) => ws.write_number_with_format(row, col, v as f64, &top)?,
-                None => ws.write_blank(row, col, &top)?,
-            };
-        }
         // write_string은 "="로 시작해도 수식이 아니라 글자로 저장된다
-        ws.write_string_with_format(row, 4, &s.name, &top)?;
-        let sex = match s.sex {
-            Some(Sex::F) => "여",
-            Some(Sex::M) => "남",
-            None => "",
-        };
-        ws.write_string_with_format(row, 5, sex, &top)?;
-        ws.write_string_with_format(row, 6, r.categories.join(", "), &wrap)?;
-        ws.write_string_with_format(row, 7, r.chief_complaint.as_deref().unwrap_or(""), &wrap)?;
-        ws.write_string_with_format(row, 8, &r.body, &wrap)?;
-        ws.write_string_with_format(row, 9, r.actions.join(", "), &wrap)?;
-        ws.write_string_with_format(row, 10, r.action_memo.as_deref().unwrap_or(""), &wrap)?;
+        ws.write_string_with_format(row, 1, &r.student.name, &top)?;
+        ws.write_string_with_format(row, 2, r.categories.join(", "), &wrap)?;
+        ws.write_string_with_format(row, 3, r.chief_complaint.as_deref().unwrap_or(""), &wrap)?;
+        ws.write_string_with_format(row, 4, &r.body, &wrap)?;
+        ws.write_string_with_format(row, 5, r.actions.join(", "), &wrap)?;
+        ws.write_string_with_format(row, 6, r.action_memo.as_deref().unwrap_or(""), &wrap)?;
     }
     let last = list.len() as u32;
     ws.autofilter(0, 0, last, (HEADERS.len() - 1) as u16)?;
@@ -206,10 +188,11 @@ mod tests {
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0][0].to_string(), "일시");
         // 최근 것부터, 화면과 같은 순서
-        assert_eq!(rows[1][7].to_string(), "주호소 2");
-        assert_eq!(rows[2][7].to_string(), "주호소 0");
-        assert_eq!(rows[1][4].to_string(), "김하늘");
-        assert_eq!(rows[1][8].to_string(), "내용 2\n둘째 줄");
+        assert_eq!(rows[0].len(), 7);
+        assert_eq!(rows[1][3].to_string(), "주호소 2");
+        assert_eq!(rows[2][3].to_string(), "주호소 0");
+        assert_eq!(rows[1][1].to_string(), "김하늘");
+        assert_eq!(rows[1][4].to_string(), "내용 2\n둘째 줄");
     }
 
     #[test]
@@ -224,7 +207,7 @@ mod tests {
         use calamine::{Data, Reader, Xlsx, open_workbook};
         let mut wb: Xlsx<_> = open_workbook(&path).unwrap();
         let range = wb.worksheet_range("상담 일지").unwrap();
-        let cell = range.get((1, 4)).unwrap();
+        let cell = range.get((1, 1)).unwrap();
         assert_eq!(cell, &Data::String("=박서준".into()));
         assert!(wb.worksheet_formula("상담 일지").unwrap().is_empty());
     }

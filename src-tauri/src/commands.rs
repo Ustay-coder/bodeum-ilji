@@ -60,10 +60,8 @@ pub fn import_open(imp: State<'_, ImportState>, path: String) -> AppResult<Opene
 #[derive(Serialize)]
 pub struct Preview {
     pub will_register: usize,
-    /// 1~6학년 인원 (확인·등록 화면의 학년별 숫자)
-    pub by_grade: [usize; 6],
-    /// 학년이 비어 있는 인원
-    pub no_grade: usize,
+    /// 엑셀 안 동명이인과 붙인 이름 (확인·등록 화면에 보여 줌)
+    pub same: Vec<roster_import::SameName>,
 }
 
 #[tauri::command]
@@ -74,19 +72,10 @@ pub fn import_preview(
 ) -> AppResult<Preview> {
     let guard = imp.0.lock().map_err(|_| AppError::Storage)?;
     let session = guard.as_ref().ok_or(AppError::NoImport)?;
-    let list = roster_import::students(session, &mapping, school_year)?;
-    let mut by_grade = [0usize; 6];
-    let mut no_grade = 0;
-    for s in &list {
-        match s.grade {
-            Some(g @ 1..=6) => by_grade[(g - 1) as usize] += 1,
-            _ => no_grade += 1,
-        }
-    }
+    let p = roster_import::students(session, &mapping, school_year)?;
     Ok(Preview {
-        will_register: list.len(),
-        by_grade,
-        no_grade,
+        will_register: p.list.len(),
+        same: p.same,
     })
 }
 
@@ -99,7 +88,7 @@ pub fn import_commit(
 ) -> AppResult<CommitResult> {
     let mut guard = imp.0.lock().map_err(|_| AppError::Storage)?;
     let session = guard.as_ref().ok_or(AppError::NoImport)?;
-    let list = roster_import::students(session, &mapping, school_year)?;
+    let list = roster_import::students(session, &mapping, school_year)?.list;
     if list.is_empty() {
         return Err(AppError::Validation { field: "rows" });
     }

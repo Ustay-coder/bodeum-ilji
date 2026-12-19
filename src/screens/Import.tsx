@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { api, currentSchoolYear, isAppError, type Field, type ImportPreview, type Mapping, type Opened } from "../api";
+import { api, currentSchoolYear, isAppError, type ImportPreview, type Mapping, type Opened } from "../api";
 import { Wordmark } from "../components/Brand";
 import { Steps } from "../components/Steps";
 import { StepFrame } from "./record/Record";
 import { HOWTO_SCENE } from "./onboarding/howto";
 import "./onboarding/howto.css";
 
-const LABELS = ["명부", "열 확인", "등록"];
+const LABELS = ["명부", "이름 열", "등록"];
 
 /**
- * UI-07 학생 명부 가져오기 (UI 시안 01~03): ① 명부 올리기 → ② 열 확인 → ③ 등록 (FR-B03, FR-B06).
+ * UI-07 학생 명부 가져오기 (UI 시안 01~03): ① 명부 올리기 → ② 이름 열 → ③ 등록 (FR-B03, FR-B06).
+ * 학생은 이름만 받는다 (12-19 김지안). 학년·반·번호·성별 열은 읽지 않는다.
  * 사이드바 없는 단계 화면. 학년도는 오늘 날짜로 정하고 1·2월에만 새 학년도 명부인지 묻는다.
  */
 export function Import(props: {
@@ -52,7 +53,7 @@ export function Import(props: {
           onBack={props.first ? props.onBack : close}
           onOpened={(o) => {
             setOpened(o);
-            setMapping(o.suggested);
+            setMapping(nameOnly(o.suggested.name));
             go(1);
           }}
           onSkip={props.onSkip}
@@ -174,15 +175,9 @@ function UploadStep(props: {
   );
 }
 
-// ---------- ② 열 확인 ----------
+// ---------- ② 이름 열 ----------
 
-const FIELDS: { key: Field; label: string }[] = [
-  { key: "grade", label: "학년" },
-  { key: "class_no", label: "반" },
-  { key: "number", label: "번호" },
-  { key: "name", label: "이름" },
-  { key: "sex", label: "성별" },
-];
+const nameOnly = (col: number | null): Mapping => ({ grade: null, class_no: null, number: null, name: col, sex: null });
 
 function MapStep(props: {
   dir: "fwd" | "bwd";
@@ -193,23 +188,14 @@ function MapStep(props: {
   onNext: () => void;
 }) {
   const { opened, mapping } = props;
-  const allAuto = mapping.name !== null && FIELDS.every((f) => mapping[f.key] === opened.suggested[f.key]);
-  // 이름 열만 있으면 된다. 학년·반·번호·성별 열은 없어도 등록 (12-19 김지안)
+  const auto = mapping.name !== null && mapping.name === opened.suggested.name;
   const ok = mapping.name !== null;
-  const fieldOf = (col: number) => FIELDS.find((f) => mapping[f.key] === col)?.key ?? "";
-
-  function assign(col: number, field: Field | "") {
-    const next: Mapping = { ...mapping };
-    for (const f of FIELDS) if (next[f.key] === col) next[f.key] = null;
-    if (field) next[field] = col;
-    props.onChange(next);
-  }
 
   const latest = useRef({ ok, onNext: props.onNext });
   latest.current = { ok, onNext: props.onNext };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && (e.target as HTMLElement)?.tagName !== "SELECT" && latest.current.ok) {
+      if (e.key === "Enter" && latest.current.ok) {
         e.preventDefault();
         latest.current.onNext();
       }
@@ -223,17 +209,10 @@ function MapStep(props: {
   return (
     <StepFrame
       dir={props.dir}
-      title={allAuto ? "열을 자동으로 찾았어요" : "열을 확인해 주세요"}
-      lead="맨 위 이름이 맞는지만 봐 주세요. 누르면 바꿀 수 있어요"
+      title={auto ? "이름 열을 찾았어요" : "이름이 있는 열을 골라 주세요"}
+      lead={auto ? "맞지 않으면 이름이 있는 열을 눌러 주세요" : "열을 누르면 그 열의 이름만 등록해요"}
       onBack={props.onBack}
       next={{ label: "맞아요, 다음", keys: "Enter", disabled: !ok, onClick: props.onNext }}
-      note={
-        !ok ? (
-          <span className="err2" role="alert">
-            이름 열을 골라 주세요
-          </span>
-        ) : undefined
-      }
     >
       <div className="sheet">
         <div className="fname">
@@ -242,24 +221,20 @@ function MapStep(props: {
           </svg>
           {opened.file_name} · {opened.row_count}줄
         </div>
-        <div className="cols" style={{ gridTemplateColumns: `repeat(${opened.columns.length}, minmax(108px, 1fr))` }}>
+        <div className="cols" role="radiogroup" aria-label="이름 열" style={{ gridTemplateColumns: `repeat(${opened.columns.length}, minmax(108px, 1fr))` }}>
           {opened.columns.map((c) => {
-            const f = fieldOf(c.index);
+            const on = mapping.name === c.index;
             return (
-              <div key={c.index} className={`col ${f ? "" : "unused"}`}>
-                <select
-                  className={f ? "" : "off"}
-                  value={f}
-                  aria-label={`${c.letter}열 쓰임`}
-                  onChange={(e) => assign(c.index, e.target.value as Field | "")}
-                >
-                  {FIELDS.map((x) => (
-                    <option key={x.key} value={x.key}>
-                      {x.label}
-                    </option>
-                  ))}
-                  <option value="">안 씀</option>
-                </select>
+              <button
+                key={c.index}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={`${c.letter}열${c.header ? ` ${c.header}` : ""}`}
+                className={`col pick ${on ? "on" : "unused"}`}
+                onClick={() => props.onChange(nameOnly(c.index))}
+              >
+                <span className="ctag">{on ? "이름" : ""}</span>
                 <span className="cell hd">
                   {c.letter}열{c.header ? ` · ${c.header}` : ""}
                 </span>
@@ -268,7 +243,7 @@ function MapStep(props: {
                     {c.samples[i] ?? ""}
                   </span>
                 ))}
-              </div>
+              </button>
             );
           })}
         </div>
@@ -302,19 +277,6 @@ function useCountUp(target: number | null, delay = 0, ms = 900): number {
   return v;
 }
 
-function GradeCount(props: { label: string; n: number | null; delay: number }) {
-  const v = useCountUp(props.n, props.delay);
-  return (
-    <div>
-      <span className="gl">{props.label}</span>
-      <span className="gv">
-        {v}
-        <small>명</small>
-      </span>
-    </div>
-  );
-}
-
 function ConfirmStep(props: {
   dir: "fwd" | "bwd";
   first: boolean;
@@ -343,7 +305,7 @@ function ConfirmStep(props: {
   }, [props.mapping, year]);
 
   const count = preview?.will_register ?? 0;
-  const showGrades = !(preview && preview.by_grade.every((n) => n === 0));
+  const same = preview?.same ?? [];
   const latest = useRef<() => void>(() => undefined);
   latest.current = () => void register();
 
@@ -387,9 +349,8 @@ function ConfirmStep(props: {
       next={{ label: count ? `${count}명 등록` : "등록", keys: "Ctrl+Enter", disabled: !count || busy, onClick: () => void register() }}
       note={error ? <span className="err2" role="alert">{error}</span> : undefined}
     >
-      {(askYear || showGrades) && (
-      <div className="regcard">
-        {askYear && (
+      {askYear && (
+        <div className="regcard">
           <div className="yearq">
             <span>새 학년도 명부인가요?</span>
             <span className="seg3" role="group" aria-label="학년도">
@@ -401,17 +362,24 @@ function ConfirmStep(props: {
               </button>
             </span>
           </div>
-        )}
-        {/* 학년 열이 없는 명부(이름만)는 학년별 숫자 줄을 보이지 않는다 */}
-        {showGrades && (
-          <div className="grades" aria-live="polite" style={preview?.no_grade ? { gridTemplateColumns: "repeat(7, 1fr)" } : undefined}>
-            {[1, 2, 3, 4, 5, 6].map((g, i) => (
-              <GradeCount key={g} label={`${g}학년`} n={preview ? (preview.by_grade[i] ?? 0) : null} delay={i * 60} />
-            ))}
-            {!!preview?.no_grade && <GradeCount label="학년 없음" n={preview.no_grade} delay={360} />}
+        </div>
+      )}
+      {same.length > 0 && (
+        <div className="regcard samecard" style={askYear ? { marginTop: 12 } : undefined}>
+          <div className="samehead">
+            같은 이름이 있어서 구분 글자를 붙였어요
+            <span className="muted small">학생 명부에서 이름을 바꿀 수 있어요</span>
           </div>
-        )}
-      </div>
+          {same.slice(0, 5).map((x) => (
+            <div key={x.name} className="samerow">
+              <span className="sn">
+                {x.name} <span className="muted">{x.renamed.length}명</span>
+              </span>
+              <span className="sr">{x.renamed.join(", ")}</span>
+            </div>
+          ))}
+          {same.length > 5 && <div className="samerow muted small">그 밖에 {same.length - 5}개 이름</div>}
+        </div>
       )}
       {preview && count === 0 && (
         <p className="alert" role="alert" style={{ marginTop: 12 }}>
@@ -419,7 +387,7 @@ function ConfirmStep(props: {
         </p>
       )}
       {!props.first && (
-        <p className="helper">이미 있는 학생(같은 학년·반·번호, 번호가 없으면 같은 이름)은 새로 만들지 않고 정보만 바꿔요. 상담 기록은 그대로 남아요.</p>
+        <p className="helper">이미 있는 학생(같은 이름)은 새로 만들지 않아요. 상담 기록은 그대로 남아요.</p>
       )}
     </StepFrame>
   );

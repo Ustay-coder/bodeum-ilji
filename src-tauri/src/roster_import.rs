@@ -2,7 +2,7 @@
 //!
 //! 파일은 Rust에서만 연다. 화면에는 열 이름과 예시 값 3개, 등록 인원만 보낸다.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use calamine::{Data, Reader, open_workbook_auto};
@@ -30,13 +30,6 @@ pub struct Mapping {
     pub number: Option<usize>,
     pub name: Option<usize>,
     pub sex: Option<usize>,
-}
-
-impl Mapping {
-    /// 이름 열만 있으면 된다. 학년·반·번호·성별 열은 없어도 된다 (12-19 김지안).
-    fn ready(&self) -> bool {
-        self.name.is_some()
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -92,7 +85,10 @@ fn is_encrypted(path: &Path) -> bool {
     if !bytes.starts_with(&OLE) {
         return false;
     }
-    let needle: Vec<u8> = "EncryptionInfo".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let needle: Vec<u8> = "EncryptionInfo"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
     bytes.windows(needle.len()).any(|w| w == needle.as_slice())
 }
 
@@ -297,47 +293,95 @@ pub fn open(sheet: Sheet, file_name: String) -> (Opened, Session) {
 
 // ---------- 등록 ----------
 
-/// 등록할 학생 목록. 이름이 없거나 맞지 않는 행은 조용히 건너뛴다
-/// (2026-12-18 결정: 따로 표시하지 않음). 학년·반·번호·성별은 읽히면 넣고, 비거나 읽을 수 없으면
-/// 빈 칸으로 둔다 (12-19 김지안: 이름만으로 등록).
-/// 같은 학생이 두 번 나오면(번호가 다 있으면 같은 자리, 아니면 이름과 빈 칸까지 같음) 뒤의 것을 쓴다.
-pub fn students(
-    session: &Session,
-    mapping: &Mapping,
-    school_year: i64,
-) -> AppResult<Vec<StudentInput>> {
-    if !mapping.ready() {
-        return Err(AppError::Validation { field: "mapping" });
+/// 엑셀 안에서 이름이 겹친 학생들과 붙인 이름 (확인 화면에 보여 준다)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SameName {
+    pub name: String,
+    pub renamed: Vec<String>,
+}
+
+/// 등록할 학생 목록과 동명이인 처리 결과
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Planned {
+    pub list: Vec<StudentInput>,
+    pub same: Vec<SameName>,
+}
+
+/// 구분 글자: A..Z, 그다음 (27), (28) …
+fn suffix(i: usize) -> String {
+    if i < 26 {
+        ((b'A' + i as u8) as char).to_string()
+    } else {
+        format!("({})", i + 1)
     }
-    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-    let mut out: Vec<StudentInput> = Vec::new();
+}
+
+/// 등록할 학생 목록: 이름 열만 읽는다 (12-19 김지안: 학생은 이름만, 학년·반·번호 개념 없앰).
+/// 이름이 없거나 맞지 않는 행은 조용히 건너뛴다. 같은 이름이 여러 줄이면 동명이인으로 보고
+/// 줄 순서대로 김민준A, 김민준B 처럼 구분 글자를 붙여 따로 등록한다 (12-19 김지안).
+/// 파일에 이미 있는 이름과 겹치는 구분 글자는 건너뛴다. 같은 파일을 다시 가져오면 같은 이름이 나와
+/// 기존 학생과 맞춰진다.
+pub fn students(session: &Session, mapping: &Mapping, school_year: i64) -> AppResult<Planned> {
+    let col = mapping
+        .name
+        .ok_or(AppError::Validation { field: "mapping" })?;
+    let mut names = Vec::new();
     for row in session.sheet.rows.iter().skip(session.data_start) {
-        let get = |col: Option<usize>| col.and_then(|i| row.get(i)).map(String::as_str).unwrap_or("");
-        let int_in = |col: Option<usize>, max: i64| parse_int(get(col)).filter(|v| (1..=max).contains(v));
         let input = StudentInput {
             school_year,
-            grade: int_in(mapping.grade, 6),
-            class_no: int_in(mapping.class_no, 30),
-            number: int_in(mapping.number, 99),
-            name: clean_name(get(mapping.name)),
-            sex: parse_sex(get(mapping.sex)),
+            grade: None,
+            class_no: None,
+            number: None,
+            name: clean_name(row.get(col).map(String::as_str).unwrap_or("")),
+            sex: None,
         };
-        let Ok(valid) = validate(&input) else {
-            continue;
-        };
-        let key = match (valid.grade, valid.class_no, valid.number) {
-            (Some(g), Some(c), Some(n)) => format!("{g}-{c}-{n}"),
-            (g, c, n) => format!("{g:?}-{c:?}-{n:?}-{}", valid.name),
-        };
-        match seen.get(&key) {
-            Some(&i) => out[i] = valid,
-            None => {
-                seen.insert(key, out.len());
-                out.push(valid);
-            }
+        if let Ok(valid) = validate(&input) {
+            names.push(valid.name);
         }
     }
-    Ok(out)
+    let mut count: BTreeMap<&str, usize> = BTreeMap::new();
+    for n in &names {
+        *count.entry(n.as_str()).or_default() += 1;
+    }
+    let mut taken: BTreeSet<String> = names.iter().cloned().collect();
+    let mut same: Vec<SameName> = Vec::new();
+    let mut next: BTreeMap<String, usize> = BTreeMap::new();
+    let mut out = Vec::new();
+    for n in &names {
+        let name = if count[n.as_str()] > 1 {
+            let i = next.entry(n.clone()).or_default();
+            let renamed = loop {
+                let c = format!("{n}{}", suffix(*i));
+                *i += 1;
+                if !taken.contains(&c) {
+                    break c;
+                }
+            };
+            taken.insert(renamed.clone());
+            match same.iter_mut().find(|x| &x.name == n) {
+                Some(x) => x.renamed.push(renamed.clone()),
+                None => same.push(SameName {
+                    name: n.clone(),
+                    renamed: vec![renamed.clone()],
+                }),
+            }
+            renamed
+        } else {
+            n.clone()
+        };
+        let input = StudentInput {
+            school_year,
+            grade: None,
+            class_no: None,
+            number: None,
+            name,
+            sex: None,
+        };
+        if let Ok(valid) = validate(&input) {
+            out.push(valid);
+        }
+    }
+    Ok(Planned { list: out, same })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -467,38 +511,87 @@ mod tests {
     }
 
     #[test]
-    fn counts_only_rows_that_can_be_registered() {
+    fn reads_only_names_from_a_full_roster() {
         let (opened, session) = open(neis_like(), "x".into());
-        let list = students(&session, &opened.suggested, 2026).unwrap();
-        // 번호가 빈 "번호없음" 학생도 이름이 있으니 등록한다
-        assert_eq!(list.len(), 4);
-        assert_eq!(list[2].grade, Some(2));
-        assert_eq!(list[2].sex, Some(Sex::F));
-        assert_eq!((list[3].grade, list[3].class_no, list[3].number), (Some(2), Some(3), None));
+        let rows = students(&session, &opened.suggested, 2026).unwrap().list;
+        let names: Vec<_> = rows.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["가상하늘", "가상현", "가상예린", "번호없음"]);
+        assert!(
+            rows.iter().all(|r| r.seat().is_none() && r.sex.is_none()),
+            "이름만 읽는다"
+        );
     }
 
     #[test]
     fn a_names_only_sheet_is_enough() {
-        let s = sheet(&[&["이름"], &["가상하늘"], &["가상현"], &[""], &["가상하늘"]]);
+        let s = sheet(&[&["이름"], &["가상하늘"], &["가상현"], &[""], &["가상별"]]);
         let (opened, session) = open(s, "x".into());
         assert_eq!(opened.suggested.name, Some(0));
-        assert_eq!(opened.suggested.grade, None);
-        let rows = students(&session, &opened.suggested, 2026).unwrap();
-        assert_eq!(rows.len(), 2, "빈 줄은 건너뛰고 같은 이름은 한 번");
-        assert_eq!(rows[0].seat(), None);
-        assert_eq!(rows[0].sex, None);
+        let p = students(&session, &opened.suggested, 2026).unwrap();
+        assert_eq!(p.list.len(), 3, "빈 줄은 건너뜀");
+        assert!(p.same.is_empty());
 
-        // 두 번 가져와도 늘지 않고, 나중에 번호 있는 명부를 가져오면 그 학생에게 번호가 채워진다
+        // 두 번 가져와도 늘지 않는다 (AC-07)
         let mut c = db();
-        assert_eq!(commit(&mut c, &rows).unwrap(), CommitResult { created: 2, updated: 0 });
-        assert_eq!(commit(&mut c, &rows).unwrap(), CommitResult { created: 0, updated: 2 });
-        let full = sheet(&[&["학년", "반", "번호", "이름", "성별"], &["2", "3", "15", "가상하늘", "여"]]);
-        let (o2, s2) = open(full, "y".into());
-        let l2 = students(&s2, &o2.suggested, 2026).unwrap();
-        assert_eq!(commit(&mut c, &l2).unwrap(), CommitResult { created: 0, updated: 1 });
-        let all = list(&c, 2026, true).unwrap();
-        assert_eq!(all.len(), 2);
-        assert_eq!((all[0].name.as_str(), all[0].number, all[0].sex), ("가상하늘", Some(15), Some(Sex::F)));
+        assert_eq!(
+            commit(&mut c, &p.list).unwrap(),
+            CommitResult {
+                created: 3,
+                updated: 0
+            }
+        );
+        assert_eq!(
+            commit(&mut c, &p.list).unwrap(),
+            CommitResult {
+                created: 0,
+                updated: 3
+            }
+        );
+        assert_eq!(list(&c, 2026, true).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn same_names_in_a_file_get_letters_and_stay_separate() {
+        // 엑셀 안 동명이인은 줄 순서대로 A, B… 를 붙여 따로 등록 (12-19 김지안)
+        let s = sheet(&[
+            &["이름"],
+            &["가상민준"],
+            &["가상현"],
+            &["가상민준"],
+            &["가상민준A"],
+            &["가상민준"],
+        ]);
+        let (opened, session) = open(s, "x".into());
+        let p = students(&session, &opened.suggested, 2026).unwrap();
+        let names: Vec<_> = p.list.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["가상민준B", "가상현", "가상민준C", "가상민준A", "가상민준D"],
+            "파일에 이미 있는 가상민준A는 건너뜀"
+        );
+        assert_eq!(
+            p.same,
+            [SameName {
+                name: "가상민준".into(),
+                renamed: vec!["가상민준B".into(), "가상민준C".into(), "가상민준D".into()],
+            }]
+        );
+        // 같은 파일을 다시 가져오면 같은 학생들과 맞춰진다
+        let mut c = db();
+        assert_eq!(
+            commit(&mut c, &p.list).unwrap(),
+            CommitResult {
+                created: 5,
+                updated: 0
+            }
+        );
+        assert_eq!(
+            commit(&mut c, &p.list).unwrap(),
+            CommitResult {
+                created: 0,
+                updated: 5
+            }
+        );
     }
 
     #[test]
@@ -522,36 +615,22 @@ mod tests {
 
     #[test]
     fn import_matches_students_added_by_hand() {
-        // 명부 없이 시작해 바로 추가한 학생은 가져오기에서 새로 만들지 않고 맞춘다 (AC-08)
+        // 명부 없이 시작해 바로 추가한 학생(예전 번호가 있어도)은 같은 이름이면 새로 만들지 않는다 (AC-08)
         let mut c = db();
-        let by_hand = input(2, 3, 15, "가상하늘");
-        let before = create(&c, &by_hand).unwrap();
-
+        let before = create(&c, &input(2, 3, 15, "가상하늘")).unwrap();
         let (opened, session) = open(neis_like(), "x".into());
-        let list_in = students(&session, &opened.suggested, 2026).unwrap();
-        let r = commit(&mut c, &list_in).unwrap();
+        let rows = students(&session, &opened.suggested, 2026).unwrap().list;
         assert_eq!(
-            r,
+            commit(&mut c, &rows).unwrap(),
             CommitResult {
                 created: 3,
                 updated: 1
             }
         );
-
         let all = list(&c, 2026, true).unwrap();
         assert_eq!(all.len(), 4);
-        assert_eq!(all[0].id, before.id);
-
-        // 두 번 가져와도 늘지 않는다 (AC-07)
-        let r2 = commit(&mut c, &list_in).unwrap();
-        assert_eq!(
-            r2,
-            CommitResult {
-                created: 0,
-                updated: 4
-            }
-        );
-        assert_eq!(list(&c, 2026, true).unwrap().len(), 4);
+        let kept = all.iter().find(|s| s.id == before.id).unwrap();
+        assert_eq!(kept.number, Some(15), "예전 값은 지우지 않음");
     }
 
     #[test]
@@ -589,7 +668,8 @@ mod tests {
     #[test]
     fn password_protected_file_is_reported() {
         // LibreOffice로 만든 가상 명부, 열기 암호 걸림
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/encrypted_roster.xlsx");
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/encrypted_roster.xlsx");
         assert_eq!(read_file(&path).unwrap_err(), AppError::FileEncrypted);
     }
 

@@ -42,7 +42,8 @@ export type Column = { index: number; letter: string; header: string; samples: s
 export type Opened = { file_name: string; row_count: number; columns: Column[]; suggested: Mapping };
 
 export type Sex = "F" | "M";
-export type ImportPreview = { will_register: number; by_grade: number[]; no_grade: number };
+/** same: 엑셀 안 동명이인. 줄 순서대로 구분 글자를 붙인 이름 (12-19 김지안) */
+export type ImportPreview = { will_register: number; same: { name: string; renamed: string[] }[] };
 /** 학년·반·번호·성별은 비워도 된다 (null). 이름만 필수. */
 export type StudentInput = {
   school_year: number;
