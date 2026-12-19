@@ -50,7 +50,13 @@ const check = (name, problems) => (problems.length ? fails.push(`${name}\n  - ${
   if (/connect-src|script-src[^;]*https?:/.test(csp)) problems.push("CSP에 connect-src·바깥 스크립트 허용이 있음");
   if (conf.plugins && Object.keys(conf.plugins).length) problems.push(`plugins 설정 있음: ${Object.keys(conf.plugins)}`);
   if (conf.bundle?.createUpdaterArtifacts) problems.push("업데이트 파일 생성이 켜져 있음");
-  check("Tauri 설정: CSP는 self·ipc만, 업데이트 없음", problems);
+  // WebView2 자체의 배경 통신(설정 받기·구성요소 업데이트·SmartScreen 등)도 끈다 (12-19 CI에서 1건 잡힘)
+  for (const w of conf.app?.windows ?? []) {
+    const a = w.additionalBrowserArgs ?? "";
+    for (const need of ["--disable-background-networking", "--disable-component-update", "msSmartScreenProtection"])
+      if (!a.includes(need)) problems.push(`창 ${w.title}: WebView2 인자에 ${need} 없음`);
+  }
+  check("Tauri 설정: CSP는 self·ipc만, 업데이트 없음, WebView2 배경 통신 끔", problems);
 }
 
 // 4. 화면 권한(capability): 기본 + 파일 열기·저장 대화상자만

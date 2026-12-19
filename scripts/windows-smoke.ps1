@@ -59,7 +59,7 @@ function Tree($root) {
 $loop = @('127.0.0.1', '::1', '0.0.0.0', '::')
 $seen = @{}
 $procNames = @{}
-for ($i = 0; $i -lt 20; $i++) {
+for ($i = 0; $i -lt 40; $i++) {
   $ids = Tree $app.Id
   foreach ($p in Get-Process -Id $ids -ErrorAction SilentlyContinue) { $procNames[$p.ProcessName] = 1 }
   foreach ($c in Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { $ids -contains $_.OwningProcess }) {
@@ -73,7 +73,7 @@ for ($i = 0; $i -lt 20; $i++) {
   Start-Sleep -Seconds 1
 }
 Note "살펴본 프로세스: $(($procNames.Keys | Sort-Object) -join ', ')"
-if ($seen.Count -eq 0) { Note '바깥 연결: 0건 (20초 동안 1초마다 확인)' }
+if ($seen.Count -eq 0) { Note '바깥 연결: 0건 (40초 동안 1초마다 확인)' }
 else {
   Note "바깥 연결: $($seen.Count)건"
   foreach ($k in $seen.Keys) { Note "  - $k" }

@@ -18,7 +18,8 @@
         "height": 800,
         "minWidth": 960,
         "minHeight": 560,
-        "center": true
+        "center": true,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msExperimentationAndConfigurationService,AutofillServerCommunication,OptimizationHints,Translate,MediaRouter --disable-background-networking --disable-component-update --disable-domain-reliability --disable-sync --no-pings"
       }
     ],
     "security": {
