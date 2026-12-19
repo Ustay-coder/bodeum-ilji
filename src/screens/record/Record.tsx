@@ -244,11 +244,13 @@ export function RecordFlow(props: { onSaved: (s: Saved) => void; onLogs: () => v
 export function StepFrame(props: {
   dir: "fwd" | "bwd";
   students?: Student[];
-  title: string;
+  title: React.ReactNode;
   lead?: string;
   children: React.ReactNode;
   onBack?: () => void;
-  next: { label: string; keys: string; disabled?: boolean; onClick: () => void };
+  next?: { label: string; keys: string; disabled?: boolean; onClick: () => void };
+  /** next 대신 오른쪽에 둘 버튼 */
+  action?: React.ReactNode;
   note?: React.ReactNode;
 }) {
   return (
@@ -270,9 +272,12 @@ export function StepFrame(props: {
           </button>
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
             {props.note}
-            <button type="button" className="b1" disabled={props.next.disabled} onClick={props.next.onClick}>
-              {props.next.label} <Kbd light>{props.next.keys}</Kbd>
-            </button>
+            {props.action}
+            {props.next && (
+              <button type="button" className="b1" disabled={props.next.disabled} onClick={props.next.onClick}>
+                {props.next.label} <Kbd light>{props.next.keys}</Kbd>
+              </button>
+            )}
           </div>
         </div>
       </footer>

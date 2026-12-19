@@ -371,3 +371,58 @@ button { font: inherit; }
 .toast2 .t1 { font-size: 16px; font-weight: 500; }
 .toast2 .t2 { font-size: 14px; color: #c9ccd8; display: flex; gap: 6px; align-items: center; }
 @keyframes slideup { from { opacity: 0; transform: translate(-50%, 16px); } }
+
+/* 00 시작 */
+.start { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+.start-in { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.start-logo { animation: fadeOnly .6s ease-out both, floaty 4s 1s ease-in-out infinite; margin-bottom: 12px; }
+@keyframes floaty { 50% { transform: translateY(-8px); } }
+.start-name { margin: 0; font-size: 52px; line-height: 64px; font-weight: 600; letter-spacing: -0.03em; animation: riseY2 .5s .15s var(--ease) both; }
+.start .lead { animation: riseY2 .5s .25s var(--ease) both; }
+.start-go { margin-top: 20px; animation: riseY2 .5s .35s var(--ease) both; }
+@keyframes riseY2 { from { opacity: 0; transform: translateY(12px); } }
+.start-notes { position: absolute; bottom: 40px; display: flex; gap: 28px; list-style: none; margin: 0; padding: 0; font-size: 14px; color: var(--muted); }
+.start-notes li { display: inline-flex; align-items: center; gap: 6px; }
+
+/* 01 명부 올리기 */
+.drop {
+  width: 100%; height: 300px; border: 2px dashed #c9c2f0; border-radius: 20px; background: #fff; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text);
+}
+.drop.over, .drop:hover { border-color: var(--accent); background: #fbfaff; }
+.drop:disabled { cursor: progress; }
+.drop b { font-size: 18px; font-weight: 500; margin-top: 8px; }
+.drop .sub { font-size: 14px; color: var(--muted); }
+.howto { pointer-events: none; text-align: left; }
+.lockline { margin-top: 12px; display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+
+/* 02 열 확인: 엑셀 미리보기 위 꼬리표 */
+.sheet { border: 1px solid var(--line); border-radius: 16px; background: #fff; padding: 16px 20px 0; overflow: hidden; }
+.sheet .fname { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); margin-bottom: 12px; }
+.cols { display: grid; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.col { min-width: 0; display: flex; flex-direction: column; }
+.col select {
+  appearance: none; height: 32px; border-radius: 8px 8px 0 0; border: 1px solid #dcd8f3; background: #eeecf8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%232E2766' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 8px center;
+  color: #2e2766; font: inherit; font-size: 14px; font-weight: 500; padding: 0 22px 0 10px; cursor: pointer; width: 100%;
+}
+.col select.off { background-color: #fff; border-style: dashed; border-color: var(--field); color: var(--faint); font-weight: 400; }
+.col select.bad { border-color: #d9534f; }
+.col .cell { height: 34px; display: flex; align-items: center; padding: 0 10px; border-left: 1px solid var(--line-soft); border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.col .cell.hd { font-size: 12px; color: var(--faint); }
+.col.unused .cell { color: var(--faint); }
+.sheet .fadeout { height: 24px; margin: -24px -20px 0; position: relative; background: linear-gradient(rgba(255,255,255,0), #fff); }
+
+/* 03 확인·등록 */
+.h1 .num { color: var(--accent); font-variant-numeric: tabular-nums; }
+.regcard { border: 1px solid var(--line); border-radius: 16px; background: #fff; padding: 0 24px; }
+.yearq { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.yearq .seg3 { display: inline-flex; border: 1px solid var(--field); border-radius: 10px; overflow: hidden; }
+.yearq .seg3 button { height: 36px; padding: 0 14px; border: 0; background: #fff; font-size: 14px; color: var(--sub); cursor: pointer; }
+.yearq .seg3 button + button { border-left: 1px solid var(--field); }
+.yearq .seg3 button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 500; }
+.grades { display: grid; grid-template-columns: repeat(6, 1fr); padding: 18px 0; }
+.grades > div { display: flex; flex-direction: column; gap: 2px; padding: 0 16px; border-left: 1px solid var(--line); }
+.grades > div:first-child { border-left: 0; padding-left: 0; }
+.grades .gl { font-size: 13px; color: var(--muted); }
+.grades .gv { font-size: 24px; line-height: 32px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.grades .gv small { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 2px; }

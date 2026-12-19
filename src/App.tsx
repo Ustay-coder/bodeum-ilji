@@ -7,8 +7,9 @@ import { Logs } from "./screens/Logs";
 import { OpenErrorScreen } from "./screens/OpenErrorScreen";
 import { RecordFlow } from "./screens/record/Record";
 import { Settings } from "./screens/Settings";
+import { Start } from "./screens/onboarding/Start";
 
-type Screen = { kind: "loading" } | { kind: "import"; first: boolean } | { kind: "record"; n: number } | { kind: Page };
+type Screen = { kind: "loading" } | { kind: "start" } | { kind: "import"; first: boolean } | { kind: "record"; n: number } | { kind: Page };
 type ToastMsg = { title: string; detail?: React.ReactNode; ms: number };
 
 function App() {
@@ -25,7 +26,7 @@ function App() {
       .then((s) => {
         setStatus(s);
         // 첫 실행이면 명부 가져오기부터, 아니면 바로 상담 기록 ① (FR-A03, 시안: 학교 이름 화면 없음)
-        setScreen(s.initialized ? { kind: "record", n: 0 } : { kind: "import", first: true });
+        setScreen(s.initialized ? { kind: "record", n: 0 } : { kind: "start" });
       })
       .catch(() => setFailed(true));
   }, []);
@@ -61,8 +62,11 @@ function App() {
 
   return (
     <>
+      {screen.kind === "start" && <Start onStart={() => setScreen({ kind: "import", first: true })} />}
       {screen.kind === "import" && (
         <Import
+          first={screen.first}
+          onBack={() => setScreen({ kind: "start" })}
           onRegistered={(n) => {
             setToast({ title: `학생 ${n}명을 등록했어요`, detail: "이제 첫 상담을 기록해 보세요", ms: 4000 });
             setScreen({ kind: "record", n: 0 });

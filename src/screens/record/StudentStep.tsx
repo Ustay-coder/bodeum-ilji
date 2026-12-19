@@ -105,7 +105,7 @@ export function StudentStep(props: {
   return (
     <StepFrame
       dir={props.dir}
-      title="누구와 상담했나요?"
+      title="누구를 상담하나요?"
       next={{ label: "다음", keys: "Enter", disabled: form.students.length === 0, onClick: props.onNext }}
     >
       {draft && form.students.length === 0 && (
@@ -142,7 +142,7 @@ export function StudentStep(props: {
               maxLength={30}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={onKey}
-              placeholder={form.students.length ? "함께 상담한 학생 더 찾기" : "이름, 초성(ㄱㅎㄴ), 번호(2-3-15)"}
+              placeholder={form.students.length ? "함께 상담한 학생 더 찾기" : "이름, 초성(ㄱㅎㄴ) 또는 2-3-15"}
               aria-label="학생 찾기"
               role="combobox"
               aria-expanded={list.length > 0}

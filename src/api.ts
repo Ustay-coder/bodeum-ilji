@@ -91,7 +91,7 @@ export const api = {
   setupInit: (schoolName: string) => invoke<void>("setup_init", { schoolName }),
   importOpen: (path: string) => invoke<Opened>("import_open", { path }),
   importPreview: (mapping: Mapping, schoolYear: number) =>
-    invoke<{ will_register: number }>("import_preview", { mapping, schoolYear }),
+    invoke<{ will_register: number; by_grade: number[] }>("import_preview", { mapping, schoolYear }),
   importCommit: (mapping: Mapping, schoolYear: number) =>
     invoke<{ created: number; updated: number }>("import_commit", { mapping, schoolYear }),
   importCancel: () => invoke<void>("import_cancel"),

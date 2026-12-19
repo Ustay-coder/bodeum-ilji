@@ -1,0 +1,23 @@
+/* 명부 올리기 안내 모션 키프레임 (9.5초 반복) */
+@keyframes ht-hx{0.00%{transform:translateX(240px);animation-timing-function:cubic-bezier(.45,0,.1,1)}8.42%{transform:translateX(240px);animation-timing-function:cubic-bezier(.45,0,.1,1)}18.95%,25.26%{transform:translateX(176px);animation-timing-function:cubic-bezier(.45,0,.1,1)}37.89%,48.42%{transform:translateX(266px);animation-timing-function:cubic-bezier(.25,.8,.25,1)}52.63%{transform:translateX(286px)}53.16%,77.89%{transform:translateX(270px);animation-timing-function:cubic-bezier(.25,.8,.25,1)}84.21%,100.00%{transform:translateX(240px)}}
+@keyframes ht-hy{0.00%{transform:translateY(112px);animation-timing-function:cubic-bezier(.2,0,.3,1)}8.42%{transform:translateY(112px);animation-timing-function:cubic-bezier(.2,0,.3,1)}18.95%,25.26%{transform:translateY(84px);animation-timing-function:cubic-bezier(.3,0,.25,1)}37.89%,48.42%{transform:translateY(151px);animation-timing-function:cubic-bezier(.25,.8,.25,1)}52.63%{transform:translateY(176px)}53.16%,77.89%{transform:translateY(142px);animation-timing-function:cubic-bezier(.25,.8,.25,1)}84.21%,100.00%{transform:translateY(112px)}}
+@keyframes ht-ho{0.00%,48.42%{opacity:1}52.63%,77.89%{opacity:0}84.21%,100.00%{opacity:1}}
+@keyframes ht-hp{0.00%,19.47%{transform:scale(1)}20.53%,38.42%{transform:scale(.88)}40.00%,100.00%{transform:scale(1)}}
+@keyframes ht-row{0.00%,19.47%{background:#FFFFFF}20.53%,37.89%{background:#EEECF8}40.00%,100.00%{background:#FFFFFF}}
+@keyframes ht-carry{0.00%,23.16%{opacity:0;transform:translate(0,0) scale(1) rotate(0deg);box-shadow:0 0 0 rgba(32,35,45,0)}25.26%{opacity:1;transform:translate(0,-2px) scale(1.03) rotate(-1.5deg);box-shadow:0 10px 24px rgba(32,35,45,.22);animation-timing-function:cubic-bezier(.45,0,.1,1)}37.89%{opacity:1;transform:translate(90px,65px) scale(1.03) rotate(-1.5deg);box-shadow:0 10px 24px rgba(32,35,45,.22)}40.00%{opacity:1;transform:translate(90px,67px) scale(1) rotate(0deg);box-shadow:0 1px 2px rgba(32,35,45,.1)}42.11%,100.00%{opacity:0;transform:translate(90px,67px) scale(1) rotate(0deg);box-shadow:0 0 0 rgba(32,35,45,0)}}
+@keyframes ht-tgt{0.00%,34.74%{border-color:#C9C2F0;background:#FFFFFF}36.84%,73.16%{border-color:#5548A8;background:#EEECF8}75.26%,100.00%{border-color:#C9C2F0;background:#FFFFFF}}
+@keyframes ht-idle{0.00%,41.05%{opacity:1;transform:translateY(0)}43.16%{opacity:0;transform:translateY(-6px)}74.74%{opacity:0;transform:translateY(8px)}76.84%,100.00%{opacity:1;transform:translateY(0)}}
+@keyframes ht-done{0.00%,42.11%{opacity:0;transform:translateY(8px)}44.21%,72.11%{opacity:1;transform:translateY(0)}74.21%,100.00%{opacity:0;transform:translateY(-4px)}}
+@keyframes ht-chip0{0.00%,44.74%{opacity:0;transform:translateY(6px) scale(.9)}46.84%,72.00%{opacity:1;transform:translateY(0) scale(1)}73.58%,100.00%{opacity:0;transform:translateY(0) scale(.9)}}
+@keyframes ht-chip1{0.00%,45.37%{opacity:0;transform:translateY(6px) scale(.9)}47.47%,71.37%{opacity:1;transform:translateY(0) scale(1)}72.95%,100.00%{opacity:0;transform:translateY(0) scale(.9)}}
+@keyframes ht-chip2{0.00%,46.00%{opacity:0;transform:translateY(6px) scale(.9)}48.11%,70.74%{opacity:1;transform:translateY(0) scale(1)}72.32%,100.00%{opacity:0;transform:translateY(0) scale(.9)}}
+@keyframes ht-chip3{0.00%,46.63%{opacity:0;transform:translateY(6px) scale(.9)}48.74%,70.11%{opacity:1;transform:translateY(0) scale(1)}71.68%,100.00%{opacity:0;transform:translateY(0) scale(.9)}}
+@keyframes ht-chip4{0.00%,47.26%{opacity:0;transform:translateY(6px) scale(.9)}49.37%,69.47%{opacity:1;transform:translateY(0) scale(1)}71.05%,100.00%{opacity:0;transform:translateY(0) scale(.9)}}
+@keyframes ht-cap0{0.00%,24.21%{color:#20232D}25.79%,74.74%{color:#686D7B}76.32%,100.00%{color:#20232D}}
+@keyframes ht-cap1{0.00%,24.21%{color:#686D7B}25.79%,41.05%{color:#20232D}42.63%,100.00%{color:#686D7B}}
+@keyframes ht-cap2{0.00%,41.05%{color:#686D7B}42.63%,74.74%{color:#20232D}76.32%,100.00%{color:#686D7B}}
+@keyframes ht-dot0{0.00%,24.21%{background:#5548A8;color:#FFFFFF}25.79%,74.74%{background:#EEECF8;color:#5548A8}76.32%,100.00%{background:#5548A8;color:#FFFFFF}}
+@keyframes ht-dot1{0.00%,24.21%{background:#EEECF8;color:#5548A8}25.79%,41.05%{background:#5548A8;color:#FFFFFF}42.63%,100.00%{background:#EEECF8;color:#5548A8}}
+@keyframes ht-dot2{0.00%,41.05%{background:#EEECF8;color:#5548A8}42.63%,74.74%{background:#5548A8;color:#FFFFFF}76.32%,100.00%{background:#EEECF8;color:#5548A8}}
+
+@media (prefers-reduced-motion: reduce) { .howto * { animation: none !important; } }
