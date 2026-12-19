@@ -9,6 +9,7 @@ use tauri::State;
 
 use crate::AppDb;
 use crate::app_error::{AppError, AppResult};
+use crate::logbook::{self, Filter, History, RecordEdit, RosterRow, SearchResult, YearCount};
 use crate::records::{self, Created, Draft, Lookup, LookupKind, NewRecord, RecordRow};
 use crate::roster_import::{self, CommitResult, Mapping, Opened, Session};
 use crate::search;
@@ -203,4 +204,55 @@ pub fn draft_clear(db: State<'_, AppDb>) -> AppResult<()> {
 pub fn has_students(conn: &Connection) -> bool {
     conn.query_row("SELECT EXISTS (SELECT 1 FROM student)", [], |r| r.get(0))
         .unwrap_or(false)
+}
+
+// ---- 일지 목록·기록 수정·휴지통 (UI-05, UI-06) ----
+
+#[tauri::command]
+pub fn record_search(db: State<'_, AppDb>, filter: Filter) -> AppResult<SearchResult> {
+    with_db(&db, |c| logbook::search(c, &filter))
+}
+
+#[tauri::command]
+pub fn record_get(db: State<'_, AppDb>, id: i64) -> AppResult<RecordRow> {
+    with_db(&db, |c| logbook::get(c, id))
+}
+
+#[tauri::command]
+pub fn record_update(db: State<'_, AppDb>, id: i64, input: RecordEdit) -> AppResult<RecordRow> {
+    with_db(&db, |c| logbook::update(c, id, &input))
+}
+
+#[tauri::command]
+pub fn record_delete(db: State<'_, AppDb>, id: i64) -> AppResult<()> {
+    with_db(&db, |c| logbook::delete(c, id))
+}
+
+#[tauri::command]
+pub fn record_restore(db: State<'_, AppDb>, id: i64) -> AppResult<()> {
+    with_db(&db, |c| logbook::restore(c, id))
+}
+
+#[tauri::command]
+pub fn trash_list(db: State<'_, AppDb>) -> AppResult<Vec<RecordRow>> {
+    with_db(&db, |c| logbook::trash_list(c))
+}
+
+#[tauri::command]
+pub fn student_history(db: State<'_, AppDb>, student_id: i64) -> AppResult<History> {
+    with_db(&db, |c| logbook::student_history(c, student_id))
+}
+
+#[tauri::command]
+pub fn student_roster(
+    db: State<'_, AppDb>,
+    school_year: i64,
+    inactive: bool,
+) -> AppResult<Vec<RosterRow>> {
+    with_db(&db, |c| logbook::roster(c, school_year, inactive))
+}
+
+#[tauri::command]
+pub fn school_years(db: State<'_, AppDb>) -> AppResult<Vec<YearCount>> {
+    with_db(&db, |c| logbook::school_years(c))
 }

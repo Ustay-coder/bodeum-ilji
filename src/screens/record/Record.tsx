@@ -38,10 +38,16 @@ export type Saved = { names: string[]; recordIds: number[] };
  * UI-04 상담 기록: ① 학생 → ② 분류 → ③ 주호소 → ④ 상담 내용 → ⑤ 조치 → ⑥ 확인·저장.
  * 한 화면에 한 단계만 보인다. 입력은 1초 쉬면(길어도 5초마다) 암호화 DB에 임시 저장한다 (FR-G08, T7).
  */
-export function RecordFlow(props: { onSaved: (s: Saved) => void; onLogs: () => void; onSettings: () => void }) {
-  const [step, setStep] = useState(0);
+export function RecordFlow(props: {
+  onSaved: (s: Saved) => void;
+  onLogs: () => void;
+  onSettings: () => void;
+  /** 학생 이력에서 "이 학생 새 상담": 학생을 채우고 ② 분류부터 */
+  initialStudents?: Student[];
+}) {
+  const [step, setStep] = useState(props.initialStudents?.length ? 1 : 0);
   const [dir, setDir] = useState<"fwd" | "bwd">("fwd");
-  const [form, setForm] = useState<Form>(EMPTY);
+  const [form, setForm] = useState<Form>(() => (props.initialStudents?.length ? { ...EMPTY, students: props.initialStudents } : EMPTY));
   const [cats, setCats] = useState<Lookup[]>([]);
   const [acts, setActs] = useState<Lookup[]>([]);
   const [savedOnce, setSavedOnce] = useState(false);
@@ -248,6 +254,8 @@ export function StepFrame(props: {
   lead?: string;
   children: React.ReactNode;
   onBack?: () => void;
+  /** 왼쪽 아래 글자 (기본 "← 이전") */
+  backLabel?: string;
   next?: { label: string; keys: string; disabled?: boolean; onClick: () => void };
   /** next 대신 오른쪽에 둘 버튼 */
   action?: React.ReactNode;
@@ -268,7 +276,11 @@ export function StepFrame(props: {
       <footer className="rec-foot">
         <div className="rec-foot-in">
           <button type="button" className="bback" onClick={props.onBack} disabled={!props.onBack}>
-            <span aria-hidden="true">←</span> 이전
+            {props.backLabel ?? (
+              <>
+                <span aria-hidden="true">←</span> 이전
+              </>
+            )}
           </button>
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
             {props.note}

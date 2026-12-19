@@ -11,6 +11,9 @@ export function ComplaintStep(props: {
   patch: (p: Partial<Form>) => void;
   onBack: () => void;
   onNext: () => void;
+  /** 고치기에서는 "적용"·"← 돌아가기" */
+  nextLabel?: string;
+  backLabel?: string;
 }) {
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && !e.nativeEvent.isComposing) {
@@ -25,7 +28,8 @@ export function ComplaintStep(props: {
       title="주로 무엇을 호소했나요?"
       lead="한 줄로 짧게 적어요. 비워도 돼요"
       onBack={props.onBack}
-      next={{ label: "다음", keys: "Enter", onClick: props.onNext }}
+      next={{ label: props.nextLabel ?? "다음", keys: "Enter", onClick: props.onNext }}
+      backLabel={props.backLabel}
     >
       <label className="uline">
         <input
@@ -50,6 +54,9 @@ export function BodyStep(props: {
   patch: (p: Partial<Form>) => void;
   onBack: () => void;
   onNext: () => void;
+  /** 고치기에서는 "적용"·"← 돌아가기" */
+  nextLabel?: string;
+  backLabel?: string;
 }) {
   const [warn, setWarn] = useState(false);
   const next = () => {
@@ -71,7 +78,8 @@ export function BodyStep(props: {
       students={props.form.students}
       title="상담 내용을 적어 주세요"
       onBack={props.onBack}
-      next={{ label: "다음", keys: "Ctrl+Enter", onClick: next }}
+      next={{ label: props.nextLabel ?? "다음", keys: "Ctrl+Enter", onClick: next }}
+      backLabel={props.backLabel}
       note={warn ? <span className="err2" role="alert">상담 내용을 적어 주세요</span> : undefined}
     >
       <div className="tbox">

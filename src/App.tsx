@@ -1,24 +1,56 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, type AppStatus } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, type AppStatus, type Student } from "./api";
 import { Kbd } from "./components/Brand";
 import { Shell, type Page } from "./components/Shell";
+import type { ToastMsg } from "./components/Ui";
+import { History } from "./screens/History";
 import { Import } from "./screens/Import";
-import { Logs } from "./screens/Logs";
+import { Logs, initialLogsView, type LogsView } from "./screens/Logs";
 import { OpenErrorScreen } from "./screens/OpenErrorScreen";
 import { RecordFlow } from "./screens/record/Record";
+import { RecordEdit } from "./screens/record/RecordEdit";
 import { Settings } from "./screens/Settings";
+import { Students } from "./screens/Students";
+import { Trash } from "./screens/Trash";
 import { Start } from "./screens/onboarding/Start";
 
-type Screen = { kind: "loading" } | { kind: "start" } | { kind: "import"; first: boolean } | { kind: "record"; n: number } | { kind: Page };
-type ToastMsg = { title: string; detail?: React.ReactNode; ms: number };
+/** 기록 열기 패널: 고친 직후면 바뀐 칸을 강조 */
+type Open = { id: number; changed?: string[] } | null;
+/** 기록 고치기를 닫으면 돌아갈 곳 */
+type Back = { kind: "logs" } | { kind: "history"; studentId: number; from: "logs" | "students" };
+type Screen =
+  | { kind: "loading" }
+  | { kind: "start" }
+  | { kind: "import"; first: boolean }
+  | { kind: "record"; n: number; students?: Student[] }
+  | { kind: "edit"; id: number; back: Back }
+  | { kind: "history"; studentId: number; from: "logs" | "students" }
+  | { kind: "trash" }
+  | { kind: Page };
+
+const SHELL = new Set(["logs", "students", "settings", "trash", "history"]);
+
+function typing(t: EventTarget | null) {
+  const el = t as HTMLElement | null;
+  return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+}
 
 function App() {
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [failed, setFailed] = useState(false);
-  const [toast, setToast] = useState<ToastMsg | null>(null);
+  const [toast, setToastState] = useState<(ToastMsg & { seq: number }) | null>(null);
   const [highlight, setHighlight] = useState<number[]>([]);
-  const [recordSeq, setRecordSeq] = useState(0);
+  const [logsView, setLogsView] = useState<LogsView>(initialLogsView);
+  const [logsOpen, setLogsOpen] = useState<Open>(null);
+  const [histOpen, setHistOpen] = useState<Open>(null);
+  const seq = useRef(0);
+
+  const showToast = useCallback((t: ToastMsg) => {
+    seq.current += 1;
+    setToastState({ ...t, seq: seq.current });
+  }, []);
+  const setLogsViewFn = useCallback((f: (v: LogsView) => LogsView) => setLogsView(f), []);
 
   useEffect(() => {
     api
@@ -31,34 +63,112 @@ function App() {
       .catch(() => setFailed(true));
   }, []);
 
-  const newRecord = useCallback(() => {
-    setRecordSeq((n) => n + 1);
-    setScreen((s) => ({ kind: "record", n: s.kind === "record" ? s.n + 1 : recordSeq + 1 }));
-  }, [recordSeq]);
+  const go = useCallback((s: Screen) => {
+    setHighlight([]);
+    setScreen(s);
+  }, []);
 
-  // Ctrl+N 새 상담 (FR-G01). 상담 기록 중에는 무시한다
+  const newRecord = useCallback((students?: Student[]) => {
+    seq.current += 1;
+    setScreen({ kind: "record", n: seq.current, students });
+  }, []);
+
+  const newForStudent = useCallback(
+    (studentId: number) => {
+      api
+        .studentsGet([studentId])
+        .then((ss) => newRecord(ss.length ? ss : undefined))
+        .catch(() => newRecord());
+    },
+    [newRecord],
+  );
+
+  // Ctrl+N 새 상담 (FR-G01), 학생 이력에서는 그 학생으로. Ctrl+Z 알림의 되돌리기. 상담 기록·고치기 중에는 무시
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && (e.key === "n" || e.key === "N")) {
+      if (!e.ctrlKey || e.altKey || e.shiftKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "n" && SHELL.has(screen.kind)) {
         e.preventDefault();
-        if (screen.kind === "logs" || screen.kind === "settings") newRecord();
+        if (screen.kind === "history") newForStudent(screen.studentId);
+        else newRecord();
+      } else if (k === "z" && toast?.action && !typing(e.target)) {
+        e.preventDefault();
+        toast.action.onClick();
+        setToastState(null);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [screen.kind, newRecord]);
+  }, [screen, toast, newRecord, newForStudent]);
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), toast.ms);
+    const t = window.setTimeout(() => setToastState(null), toast.ms);
     return () => window.clearTimeout(t);
   }, [toast]);
 
   if (failed) {
-    return <p className="alert" role="alert" style={{ margin: 24 }}>앱 내부 명령에 연결하지 못했습니다. 앱을 다시 실행해 주세요.</p>;
+    return (
+      <p className="alert" role="alert" style={{ margin: 24 }}>
+        앱 내부 명령에 연결하지 못했습니다. 앱을 다시 실행해 주세요.
+      </p>
+    );
   }
   if (!status || screen.kind === "loading") return null;
   if (status.open_error) return <OpenErrorScreen error={status.open_error} version={status.version} />;
+
+  const toHistory = (studentId: number, from: "logs" | "students") => {
+    setHistOpen(null);
+    go({ kind: "history", studentId, from });
+  };
+  const edit = (id: number, back: Back) => go({ kind: "edit", id, back });
+  const page: Page =
+    screen.kind === "trash"
+      ? "settings"
+      : screen.kind === "history"
+        ? screen.from
+        : screen.kind === "logs" || screen.kind === "students" || screen.kind === "settings"
+          ? screen.kind
+          : "logs";
+
+  const shellBody = () => {
+    switch (screen.kind) {
+      case "logs":
+        return (
+          <Logs
+            view={logsView}
+            setView={setLogsViewFn}
+            highlight={highlight}
+            open={logsOpen}
+            setOpen={setLogsOpen}
+            toast={showToast}
+            onEdit={(id) => edit(id, { kind: "logs" })}
+            onHistory={(sid) => {
+              setLogsOpen(null);
+              toHistory(sid, "logs");
+            }}
+          />
+        );
+      case "students":
+        return <Students toast={showToast} onImport={() => go({ kind: "import", first: false })} onHistory={(sid) => toHistory(sid, "students")} />;
+      case "history":
+        return (
+          <History
+            key={screen.studentId}
+            studentId={screen.studentId}
+            open={histOpen}
+            setOpen={setHistOpen}
+            toast={showToast}
+            onEdit={(id) => edit(id, { kind: "history", studentId: screen.studentId, from: screen.from })}
+          />
+        );
+      case "trash":
+        return <Trash toast={showToast} />;
+      default:
+        return <Settings onTrash={() => go({ kind: "trash" })} />;
+    }
+  };
 
   return (
     <>
@@ -68,23 +178,32 @@ function App() {
           first={screen.first}
           onBack={() => setScreen({ kind: "start" })}
           onRegistered={(n) => {
-            setToast({ title: `학생 ${n}명을 등록했어요`, detail: "이제 첫 상담을 기록해 보세요", ms: 4000 });
-            setScreen({ kind: "record", n: 0 });
+            if (screen.first) {
+              showToast({ title: `학생 ${n}명을 등록했어요`, detail: "이제 첫 상담을 기록해 보세요", ms: 4000 });
+              setScreen({ kind: "record", n: 0 });
+            } else {
+              showToast({ title: `학생 ${n}명을 가져왔어요`, detail: "학생 명부에서 확인할 수 있어요", ms: 4000 });
+              setScreen({ kind: "students" });
+            }
           }}
           onSkip={() => {
             void api.onboardingDone().catch(() => undefined);
             setScreen({ kind: "record", n: 0 });
           }}
-          onClose={() => setScreen(screen.first ? { kind: "record", n: 0 } : { kind: "settings" })}
+          onClose={() => setScreen(screen.first ? { kind: "record", n: 0 } : { kind: "students" })}
         />
       )}
       {screen.kind === "record" && (
         <RecordFlow
           key={screen.n}
+          initialStudents={screen.students}
           onSaved={(s) => {
             setHighlight(s.recordIds);
+            setLogsOpen(null);
+            // 저장하면 일지 목록 오늘로 (12-19 김지안). 보던 필터는 그대로 두되 기간만 오늘
+            setLogsView((v) => ({ ...v, period: "today" }));
             const who = s.names.length > 1 ? `${s.names[0]} 외 ${s.names.length - 1}명` : s.names[0];
-            setToast({
+            showToast({
               title: `${who} 학생 상담을 저장했어요`,
               detail: (
                 <>
@@ -95,31 +214,53 @@ function App() {
             });
             setScreen({ kind: "logs" });
           }}
-          onLogs={() => {
-            setHighlight([]);
-            setScreen({ kind: "logs" });
-          }}
-          onSettings={() => setScreen({ kind: "settings" })}
+          onLogs={() => go({ kind: "logs" })}
+          onSettings={() => go({ kind: "settings" })}
         />
       )}
-      {(screen.kind === "logs" || screen.kind === "settings") && (
-        <Shell
-          page={screen.kind}
-          onPage={(p) => {
-            setHighlight([]);
-            setScreen({ kind: p });
+      {screen.kind === "edit" && (
+        <RecordEdit
+          id={screen.id}
+          onClose={() => {
+            const b = screen.back;
+            go(b.kind === "logs" ? { kind: "logs" } : { kind: "history", studentId: b.studentId, from: b.from });
           }}
-          onNew={newRecord}
+          onSaved={(r, changed) => {
+            const b = screen.back;
+            const open = { id: r.id, changed };
+            if (b.kind === "logs") {
+              setLogsOpen(open);
+              go({ kind: "logs" });
+            } else {
+              setHistOpen(open);
+              go({ kind: "history", studentId: b.studentId, from: b.from });
+            }
+            showToast({ title: changed.length ? "기록을 고쳤어요" : "바뀐 내용이 없어요", ms: 2500 });
+          }}
+        />
+      )}
+      {SHELL.has(screen.kind) && (
+        <Shell
+          page={page}
+          onPage={(p) => {
+            setLogsOpen(null);
+            go({ kind: p });
+          }}
+          onNew={() => (screen.kind === "history" ? newForStudent(screen.studentId) : newRecord())}
+          newLabel={screen.kind === "history" ? "이 학생 새 상담" : undefined}
+          back={
+            screen.kind === "history"
+              ? { label: screen.from === "students" ? "학생 명부" : "일지 목록", onClick: () => go({ kind: screen.from }) }
+              : screen.kind === "trash"
+                ? { label: "설정", onClick: () => go({ kind: "settings" }) }
+                : undefined
+          }
         >
-          {screen.kind === "logs" ? (
-            <Logs highlight={highlight} />
-          ) : (
-            <Settings onImport={() => setScreen({ kind: "import", first: false })} />
-          )}
+          {shellBody()}
         </Shell>
       )}
       {toast && (
-        <div className="toast2" role="status">
+        <div key={toast.seq} className="toast2" role="status">
           <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28">
             <circle cx="14" cy="14" r="14" fill="#5548A8" />
             <path d="M8 14.5l4 4 8-9" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
@@ -128,6 +269,19 @@ function App() {
             <span className="t1">{toast.title}</span>
             {toast.detail && <span className="t2">{toast.detail}</span>}
           </span>
+          {toast.action && (
+            <button
+              type="button"
+              className="tact"
+              onClick={() => {
+                toast.action?.onClick();
+                setToastState(null);
+              }}
+            >
+              {toast.action.label}
+              {toast.action.keys && <Kbd light>{toast.action.keys}</Kbd>}
+            </button>
+          )}
         </div>
       )}
     </>

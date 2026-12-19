@@ -1,0 +1,180 @@
+// 일지 목록·학생 명부·휴지통이 함께 쓰는 작은 조각들
+import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Kbd } from "./Brand";
+
+export type ToastAction = { label: string; keys?: string; onClick: () => void };
+export type ToastMsg = { title: string; detail?: ReactNode; ms: number; action?: ToastAction };
+export type ShowToast = (t: ToastMsg) => void;
+
+export const CHEV_D = (
+  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
+    <path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+export const CHEV_R = (
+  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" className="chev">
+    <path d="M5.5 3.5l3.5 3.5-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+export const SEARCH = (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-4-4" />
+  </svg>
+);
+export const SLIDERS = (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+    <circle cx="16" cy="7" r="2" />
+    <circle cx="10" cy="17" r="2" />
+  </svg>
+);
+export const TRASH = (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13" />
+  </svg>
+);
+export const UNDO = (
+  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M9 14L4 9l5-5" />
+    <path d="M4 9h11a5 5 0 0 1 0 10h-3" />
+  </svg>
+);
+
+// Esc는 가장 나중에 열린 창 하나만 닫는다 (기록 열기 위에 삭제 확인 창이 떠 있을 때 등)
+const escStack: { current: () => void }[] = [];
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || escStack.length === 0) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    escStack[escStack.length - 1].current();
+  });
+}
+/** 열려 있는 동안 Esc로 닫힌다 */
+export function useEsc(onEsc: () => void, active = true) {
+  const ref = useRef(onEsc);
+  ref.current = onEsc;
+  useEffect(() => {
+    if (!active) return;
+    const entry = ref;
+    escStack.push(entry);
+    return () => {
+      const i = escStack.lastIndexOf(entry);
+      if (i >= 0) escStack.splice(i, 1);
+    };
+  }, [active]);
+}
+
+/** 오른쪽 520폭 패널 (기록 열기, 학생 열기) */
+export function SidePanel(props: { label: string; onClose: () => void; children: ReactNode; foot?: ReactNode; escActive?: boolean }) {
+  useEsc(props.onClose, props.escActive ?? true);
+  return (
+    <>
+      <div className="shade" aria-hidden="true" onClick={props.onClose} />
+      <aside className="panel" role="dialog" aria-modal="true" aria-label={props.label}>
+        <div className="panel-in">{props.children}</div>
+        {props.foot && <div className="panel-foot">{props.foot}</div>}
+      </aside>
+    </>
+  );
+}
+
+/** 가운데 확인 창. 초점은 취소에 둔다 */
+export function ConfirmDialog(props: {
+  title: string;
+  children?: ReactNode;
+  confirm: string;
+  danger?: boolean;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
+  useEsc(props.onCancel);
+  // 패널 안에서 열려도 화면 가운데에 뜨도록 body로 보낸다
+  return createPortal(
+    <>
+      <div className="shade top" aria-hidden="true" onClick={props.onCancel} />
+      <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlg-t">
+        <div id="dlg-t" className="dlg-title">{props.title}</div>
+        {props.children}
+        <div className="dlg-btns">
+          <button ref={cancel} type="button" className="b2 sm" onClick={props.onCancel}>
+            취소 <Kbd>Esc</Kbd>
+          </button>
+          <button type="button" className={`b1 sm ${props.danger ? "danger" : ""}`} disabled={props.busy} onClick={props.onConfirm}>
+            {props.confirm}
+          </button>
+        </div>
+      </div>
+    </>,
+    document.body,
+  );
+}
+
+/** 가운데 입력 창 (한 명 추가) */
+export function Modal(props: { title: ReactNode; onClose: () => void; children: ReactNode; foot: ReactNode }) {
+  useEsc(props.onClose);
+  return createPortal(
+    <>
+      <div className="shade top" aria-hidden="true" onClick={props.onClose} />
+      <div className="modal" role="dialog" aria-modal="true" aria-label={typeof props.title === "string" ? props.title : undefined}>
+        <div className="modal-head">
+          {props.title}
+          <button type="button" className="xbtn" aria-label="닫기" onClick={props.onClose}>
+            ✕
+          </button>
+        </div>
+        <div className="modal-body">{props.children}</div>
+        <div className="modal-foot">{props.foot}</div>
+      </div>
+    </>,
+    document.body,
+  );
+}
+
+export function EmptyCard(props: { icon: ReactNode; title: string; sub?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="emptycard">
+      <span className="ei" aria-hidden="true">{props.icon}</span>
+      <span className="et">{props.title}</span>
+      {props.sub && <span className="es">{props.sub}</span>}
+      {props.children && <span className="ea">{props.children}</span>}
+    </div>
+  );
+}
+
+export const ICON_PEN = (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="M13.5 6.5l4 4" />
+  </svg>
+);
+export const ICON_FIND = (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-4-4" />
+  </svg>
+);
+export const ICON_PEOPLE = (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="9" cy="8" r="3.2" />
+    <path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.3c1.7.6 2.7 2.2 3 4.7" />
+  </svg>
+);
+
+/** 분류 꼬리표 */
+export function Tags(props: { names: string[] }) {
+  return (
+    <>
+      {props.names.map((n) => (
+        <span key={n} className="tag">
+          {n}
+        </span>
+      ))}
+    </>
+  );
+}

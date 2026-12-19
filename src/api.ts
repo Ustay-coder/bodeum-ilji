@@ -76,13 +76,33 @@ export type RecordRow = {
   occurred_at: number;
   student: Student;
   categories: string[];
+  category_ids: number[];
   chief_complaint: string | null;
   body: string;
   actions: string[];
+  action_ids: number[];
   action_memo: string | null;
   created_at: number;
   updated_at: number;
+  deleted_at: number | null;
 };
+
+export type Filter = {
+  from: number;
+  to: number;
+  grades: number[];
+  classes: number[];
+  category_ids: number[];
+  action_ids: number[];
+  keyword: string | null;
+};
+export type CategoryCount = { id: number; name: string; count: number };
+export type SearchResult = { items: RecordRow[]; total: number; by_category: CategoryCount[]; truncated: boolean };
+export type RecordEdit = Omit<NewRecord, "student_ids">;
+export type History = { student: Student; records: RecordRow[] };
+export type RosterRow = { student: Student; chosung: string; count: number; last_at: number | null; last_complaint: string | null };
+export type YearCount = { school_year: number; enrolled: number; inactive: number };
+export type Status = Student["status"];
 
 export type Draft = { step: number; payload: string; updated_at: number };
 
@@ -106,6 +126,18 @@ export const api = {
   draftGet: () => invoke<Draft | null>("draft_get"),
   draftSave: (step: number, payload: string) => invoke<void>("draft_save", { step, payload }),
   draftClear: () => invoke<void>("draft_clear"),
+  recordSearch: (filter: Filter) => invoke<SearchResult>("record_search", { filter }),
+  recordGet: (id: number) => invoke<RecordRow>("record_get", { id }),
+  recordUpdate: (id: number, input: RecordEdit) => invoke<RecordRow>("record_update", { id, input }),
+  recordDelete: (id: number) => invoke<void>("record_delete", { id }),
+  recordRestore: (id: number) => invoke<void>("record_restore", { id }),
+  trashList: () => invoke<RecordRow[]>("trash_list"),
+  studentHistory: (studentId: number) => invoke<History>("student_history", { studentId }),
+  studentRoster: (schoolYear: number, inactive: boolean) =>
+    invoke<RosterRow[]>("student_roster", { schoolYear, inactive }),
+  schoolYears: () => invoke<YearCount[]>("school_years"),
+  studentUpdate: (id: number, input: StudentInput) => invoke<Student>("student_update", { id, input }),
+  studentSetStatus: (id: number, status: Status) => invoke<Student>("student_set_status", { id, status }),
 };
 
 /** PC 시간대 기준 그날 0시~다음날 0시 (ms) */
@@ -116,6 +148,8 @@ export function dayRange(d = new Date()): [number, number] {
 }
 
 export const seat = (s: Pick<Student, "grade" | "class_no" | "number">) => `${s.grade}-${s.class_no}-${s.number}`;
+export const seatLabel = (s: Pick<Student, "grade" | "class_no" | "number">) => `${s.grade}학년 ${s.class_no}반 ${s.number}번`;
+export const statusLabel = (s: Status) => (s === "enrolled" ? "재학" : s === "transferred" ? "전출" : "졸업");
 export const sexLabel = (s: Sex) => (s === "F" ? "여" : "남");
 
 /** 3월 1일에 새 학년도가 시작한다 (Tech Spec L). */

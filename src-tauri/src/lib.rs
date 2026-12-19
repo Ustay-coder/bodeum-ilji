@@ -12,7 +12,8 @@ pub mod chosung;
 pub mod commands;
 pub mod db;
 pub mod error;
-pub mod records;
+pub mod logbook;
+mod records;
 pub mod roster_import;
 pub mod schema;
 pub mod school_year;
@@ -79,10 +80,14 @@ fn open_app_db(app: &tauri::AppHandle) -> AppDb {
         .map_err(|_| OpenError::Storage)
         .and_then(|dir| storage::open_or_create(&dir, &secure::Dpapi));
     match opened {
-        Ok(conn) => AppDb {
-            conn: Mutex::new(Some(conn)),
-            open_error: None,
-        },
+        Ok(conn) => {
+            // 30일 지난 휴지통 기록 정리 (T12). 실패해도 앱은 연다.
+            let _ = logbook::purge_trash(&conn, students::now_ms());
+            AppDb {
+                conn: Mutex::new(Some(conn)),
+                open_error: None,
+            }
+        }
         Err(e) => AppDb {
             conn: Mutex::new(None),
             open_error: Some(e),
@@ -132,6 +137,15 @@ pub fn run() {
             commands::draft_get,
             commands::draft_save,
             commands::draft_clear,
+            commands::record_search,
+            commands::record_get,
+            commands::record_update,
+            commands::record_delete,
+            commands::record_restore,
+            commands::trash_list,
+            commands::student_history,
+            commands::student_roster,
+            commands::school_years,
         ])
         .run(tauri::generate_context!())
         .expect("보듬일지를 시작하지 못했습니다");

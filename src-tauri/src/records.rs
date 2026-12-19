@@ -103,57 +103,99 @@ fn all_exist(conn: &Connection, sql: &str, ids: &[i64]) -> AppResult<bool> {
     Ok(true)
 }
 
-/// 상담 기록 저장. 학생이 여럿이면 학생마다 한 건씩 같은 group_id로 만든다 (G04, T11).
-/// 한 트랜잭션이라 중간에 실패하면 아무것도 남지 않고, 성공하면 임시 저장을 지운다.
-pub fn create(conn: &mut Connection, r: &NewRecord) -> AppResult<Created> {
-    let students = dedup(&r.student_ids);
-    let categories = dedup(&r.category_ids);
-    let actions = dedup(&r.action_ids);
-    let complaint = opt_text(&r.chief_complaint);
-    let memo = opt_text(&r.action_memo);
-    let body = r.body.trim().to_string();
+/// 검증을 마친 기록 내용 (학생 제외). 저장·수정이 함께 쓴다.
+pub(crate) struct Fields {
+    pub occurred_at: i64,
+    pub categories: Vec<i64>,
+    pub complaint: Option<String>,
+    pub body: String,
+    pub actions: Vec<i64>,
+    pub memo: Option<String>,
+}
 
+pub(crate) fn clean_fields(
+    occurred_at: i64,
+    category_ids: &[i64],
+    chief_complaint: &Option<String>,
+    body: &str,
+    action_ids: &[i64],
+    action_memo: &Option<String>,
+) -> AppResult<Fields> {
+    let f = Fields {
+        occurred_at,
+        categories: dedup(category_ids),
+        complaint: opt_text(chief_complaint),
+        body: body.trim().to_string(),
+        actions: dedup(action_ids),
+        memo: opt_text(action_memo),
+    };
     let fail = |field| Err(AppError::Validation { field });
-    if students.is_empty() || students.len() > 30 {
-        return fail("students");
-    }
-    if !(MIN_MS..MAX_MS).contains(&r.occurred_at) {
+    if !(MIN_MS..MAX_MS).contains(&f.occurred_at) {
         return fail("occurred_at");
     }
-    if categories.is_empty() {
+    if f.categories.is_empty() {
         return fail("categories");
     }
-    if complaint
+    if f.complaint
         .as_ref()
         .is_some_and(|c| c.chars().count() > COMPLAINT_MAX)
     {
         return fail("chief_complaint");
     }
-    if body.is_empty() || body.chars().count() > BODY_MAX {
+    if f.body.is_empty() || f.body.chars().count() > BODY_MAX {
         return fail("body");
     }
-    if memo.as_ref().is_some_and(|m| m.chars().count() > MEMO_MAX) {
+    if f.memo
+        .as_ref()
+        .is_some_and(|m| m.chars().count() > MEMO_MAX)
+    {
         return fail("action_memo");
     }
+    Ok(f)
+}
+
+/// 분류·조치가 모두 있고 사용 중인지
+pub(crate) fn check_lookups(conn: &Connection, f: &Fields) -> AppResult<()> {
+    if !all_exist(
+        conn,
+        "SELECT 1 FROM category WHERE id = ?1 AND active = 1",
+        &f.categories,
+    )? {
+        return Err(AppError::Validation {
+            field: "categories",
+        });
+    }
+    if !all_exist(
+        conn,
+        "SELECT 1 FROM action WHERE id = ?1 AND active = 1",
+        &f.actions,
+    )? {
+        return Err(AppError::Validation { field: "actions" });
+    }
+    Ok(())
+}
+
+/// 상담 기록 저장. 학생이 여럿이면 학생마다 한 건씩 같은 group_id로 만든다 (G04, T11).
+/// 한 트랜잭션이라 중간에 실패하면 아무것도 남지 않고, 성공하면 임시 저장을 지운다.
+pub fn create(conn: &mut Connection, r: &NewRecord) -> AppResult<Created> {
+    let students = dedup(&r.student_ids);
+    if students.is_empty() || students.len() > 30 {
+        return Err(AppError::Validation { field: "students" });
+    }
+    let f = clean_fields(
+        r.occurred_at,
+        &r.category_ids,
+        &r.chief_complaint,
+        &r.body,
+        &r.action_ids,
+        &r.action_memo,
+    )?;
 
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if !all_exist(&tx, "SELECT 1 FROM student WHERE id = ?1", &students)? {
-        return fail("students");
+        return Err(AppError::Validation { field: "students" });
     }
-    if !all_exist(
-        &tx,
-        "SELECT 1 FROM category WHERE id = ?1 AND active = 1",
-        &categories,
-    )? {
-        return fail("categories");
-    }
-    if !all_exist(
-        &tx,
-        "SELECT 1 FROM action WHERE id = ?1 AND active = 1",
-        &actions,
-    )? {
-        return fail("actions");
-    }
+    check_lookups(&tx, &f)?;
     let group_id = (students.len() > 1).then(new_group_id).transpose()?;
     let now = now_ms();
     let mut record_ids = Vec::with_capacity(students.len());
@@ -168,12 +210,20 @@ pub fn create(conn: &mut Connection, r: &NewRecord) -> AppResult<Created> {
         let mut act =
             tx.prepare("INSERT INTO record_action (record_id, action_id) VALUES (?1, ?2)")?;
         for sid in &students {
-            ins.execute((sid, r.occurred_at, &complaint, &body, &memo, &group_id, now))?;
+            ins.execute((
+                sid,
+                f.occurred_at,
+                &f.complaint,
+                &f.body,
+                &f.memo,
+                &group_id,
+                now,
+            ))?;
             let rid = tx.last_insert_rowid();
-            for c in &categories {
+            for c in &f.categories {
                 cat.execute((rid, c))?;
             }
-            for a in &actions {
+            for a in &f.actions {
                 act.execute((rid, a))?;
             }
             record_ids.push(rid);
@@ -193,7 +243,7 @@ fn new_group_id() -> AppResult<String> {
     Ok(hex::encode(b))
 }
 
-// ---- 기간 목록 (저장 후 일지 목록 오늘. S6에서 필터를 더한다) ----
+// ---- 기록 읽기 (일지 목록·학생 이력·휴지통이 함께 쓴다) ----
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RecordRow {
@@ -201,35 +251,51 @@ pub struct RecordRow {
     pub occurred_at: i64,
     pub student: Student,
     pub categories: Vec<String>,
+    pub category_ids: Vec<i64>,
     pub chief_complaint: Option<String>,
     pub body: String,
     pub actions: Vec<String>,
+    pub action_ids: Vec<i64>,
     pub action_memo: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
+    pub deleted_at: Option<i64>,
 }
 
-fn names_of(conn: &Connection, sql: &str, rid: i64) -> AppResult<Vec<String>> {
+fn pairs_of(conn: &Connection, sql: &str, rid: i64) -> AppResult<(Vec<i64>, Vec<String>)> {
     let mut stmt = conn.prepare_cached(sql)?;
-    let rows = stmt.query_map([rid], |r| r.get(0))?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    let rows = stmt.query_map([rid], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+    let mut ids = Vec::new();
+    let mut names = Vec::new();
+    for row in rows {
+        let (i, n) = row?;
+        ids.push(i);
+        names.push(n);
+    }
+    Ok((ids, names))
 }
 
-/// [from, to) 사이 기록, 최근 것부터. 경계는 화면이 PC 시간대의 하루로 계산해 넘긴다.
-pub fn in_range(conn: &Connection, from: i64, to: i64) -> AppResult<Vec<RecordRow>> {
+/// 기록 + 학생 + 분류·조치. where_sql은 r(기록)·s(학생) 별칭을 쓴다.
+pub(crate) fn select_rows(
+    conn: &Connection,
+    where_sql: &str,
+    params: &[&dyn rusqlite::ToSql],
+    order_sql: &str,
+    limit: i64,
+) -> AppResult<Vec<RecordRow>> {
     let cols = COLUMNS
         .split(", ")
         .map(|c| format!("s.{c}"))
         .collect::<Vec<_>>()
         .join(", ");
     let mut stmt = conn.prepare(&format!(
-        "SELECT r.id, r.occurred_at, r.chief_complaint, r.body, r.action_memo, r.created_at, r.updated_at, {cols}
+        "SELECT r.id, r.occurred_at, r.chief_complaint, r.body, r.action_memo, r.created_at, r.updated_at, r.deleted_at, {cols}
          FROM counseling_record r JOIN student s ON s.id = r.student_id
-         WHERE r.deleted_at IS NULL AND r.occurred_at >= ?1 AND r.occurred_at < ?2
-         ORDER BY r.occurred_at DESC, r.id DESC"
+         WHERE {where_sql}
+         ORDER BY {order_sql} LIMIT {limit}"
     ))?;
-    let rows = stmt.query_map((from, to), |r| {
-        let student = row_to_student_at(r, 7)?;
+    let rows = stmt.query_map(params, |r| {
+        let student = row_to_student_at(r, 8)?;
         Ok((
             r.get::<_, i64>(0)?,
             r.get(1)?,
@@ -238,37 +304,63 @@ pub fn in_range(conn: &Connection, from: i64, to: i64) -> AppResult<Vec<RecordRo
             r.get(4)?,
             r.get(5)?,
             r.get(6)?,
+            r.get(7)?,
             student,
         ))
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (id, occurred_at, chief_complaint, body, action_memo, created_at, updated_at, student) =
-            row?;
+        let (
+            id,
+            occurred_at,
+            chief_complaint,
+            body,
+            action_memo,
+            created_at,
+            updated_at,
+            deleted_at,
+            student,
+        ) = row?;
+        let (category_ids, categories) = pairs_of(
+            conn,
+            "SELECT c.id, c.name FROM record_category rc JOIN category c ON c.id = rc.category_id
+             WHERE rc.record_id = ?1 ORDER BY c.sort_order, c.id",
+            id,
+        )?;
+        let (action_ids, actions) = pairs_of(
+            conn,
+            "SELECT a.id, a.name FROM record_action ra JOIN action a ON a.id = ra.action_id
+             WHERE ra.record_id = ?1 ORDER BY a.sort_order, a.id",
+            id,
+        )?;
         out.push(RecordRow {
             id,
             occurred_at,
             student,
-            categories: names_of(
-                conn,
-                "SELECT c.name FROM record_category rc JOIN category c ON c.id = rc.category_id
-                 WHERE rc.record_id = ?1 ORDER BY c.sort_order, c.id",
-                id,
-            )?,
+            categories,
+            category_ids,
             chief_complaint,
             body,
-            actions: names_of(
-                conn,
-                "SELECT a.name FROM record_action ra JOIN action a ON a.id = ra.action_id
-                 WHERE ra.record_id = ?1 ORDER BY a.sort_order, a.id",
-                id,
-            )?,
+            actions,
+            action_ids,
             action_memo,
             created_at,
             updated_at,
+            deleted_at,
         });
     }
     Ok(out)
+}
+
+/// [from, to) 사이 기록, 최근 것부터. 경계는 화면이 PC 시간대의 하루로 계산해 넘긴다.
+pub fn in_range(conn: &Connection, from: i64, to: i64) -> AppResult<Vec<RecordRow>> {
+    select_rows(
+        conn,
+        "r.deleted_at IS NULL AND r.occurred_at >= ?1 AND r.occurred_at < ?2",
+        &[&from, &to],
+        "r.occurred_at DESC, r.id DESC",
+        5000,
+    )
 }
 
 // ---- 임시 저장 (draft 1행) ----

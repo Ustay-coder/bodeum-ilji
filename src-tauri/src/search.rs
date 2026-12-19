@@ -95,7 +95,7 @@ fn is_initials(q: &str) -> bool {
     q.chars().all(|c| ('ㄱ'..='ㅎ').contains(&c))
 }
 
-fn like_escape(q: &str) -> String {
+pub(crate) fn like_escape(q: &str) -> String {
     q.replace('\\', "\\\\")
         .replace('%', "\\%")
         .replace('_', "\\_")

@@ -16,6 +16,9 @@ export function TileStep(props: {
   required?: string;
   onBack: () => void;
   onNext: () => void;
+  /** 고치기에서는 "적용"·"← 돌아가기" */
+  nextLabel?: string;
+  backLabel?: string;
 }) {
   const [warn, setWarn] = useState(false);
   const latest = useRef(props);
@@ -66,7 +69,8 @@ export function TileStep(props: {
       title={props.title}
       lead={props.lead}
       onBack={props.onBack}
-      next={{ label: "다음", keys: "Enter", onClick: next }}
+      next={{ label: props.nextLabel ?? "다음", keys: "Enter", onClick: next }}
+      backLabel={props.backLabel}
       note={warn && props.required ? <span className="err2" role="alert">{props.required}</span> : undefined}
     >
       <div className="tiles" role="group" aria-label={props.title}>

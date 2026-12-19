@@ -7,6 +7,12 @@ const LIST_ICON = (
     <path d="M8 9h8M8 13h8M8 17h5" />
   </svg>
 );
+const PEOPLE_ICON = (
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="9" cy="8" r="3.2" />
+    <path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.3c1.7.6 2.7 2.2 3 4.7" />
+  </svg>
+);
 const GEAR_ICON = (
   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="12" cy="12" r="3" />
@@ -14,30 +20,46 @@ const GEAR_ICON = (
   </svg>
 );
 
-export type Page = "logs" | "settings";
+export type Page = "logs" | "students" | "settings";
 
-/** 사이드바 화면 틀: 왼쪽 일지 목록 · 아래 설정, 오른쪽 위 새 상담 (시안 v0.5) */
-export function Shell(props: { page: Page; onPage: (p: Page) => void; onNew: () => void; children: ReactNode }) {
+/**
+ * 사이드바 화면 틀 (시안 v0.6): 일지 목록 · 학생 명부, 맨 아래 설정. 오른쪽 위 새 상담.
+ * 학생 이력·휴지통은 윗줄 왼쪽에 "← 돌아갈 곳"이 붙는다.
+ */
+export function Shell(props: {
+  page: Page;
+  onPage: (p: Page) => void;
+  onNew: () => void;
+  newLabel?: string;
+  back?: { label: string; onClick: () => void };
+  children: ReactNode;
+}) {
+  const nav = (p: Page, icon: ReactNode, label: string, cls = "nav") => (
+    <button type="button" className={cls} aria-current={props.page === p ? "page" : undefined} onClick={() => props.onPage(p)}>
+      {icon}
+      {label}
+    </button>
+  );
   return (
     <div className="shell">
       <nav className="side" aria-label="메뉴">
         <Wordmark />
-        <button type="button" className="nav" aria-current={props.page === "logs" ? "page" : undefined} onClick={() => props.onPage("logs")}>
-          {LIST_ICON}일지 목록
-        </button>
-        <button
-          type="button"
-          className="nav bottom"
-          aria-current={props.page === "settings" ? "page" : undefined}
-          onClick={() => props.onPage("settings")}
-        >
-          {GEAR_ICON}설정
-        </button>
+        {nav("logs", LIST_ICON, "일지 목록")}
+        {nav("students", PEOPLE_ICON, "학생 명부")}
+        {nav("settings", GEAR_ICON, "설정", "nav bottom")}
       </nav>
       <div className="content">
         <div className="content-top">
+          {props.back ? (
+            <button type="button" className="bback" onClick={props.back.onClick}>
+              <span aria-hidden="true">←</span> {props.back.label}
+            </button>
+          ) : (
+            <span />
+          )}
           <button type="button" className="bnew" onClick={props.onNew}>
-            <span className="plus" aria-hidden="true">+</span>새 상담 <Kbd light>Ctrl+N</Kbd>
+            <span className="plus" aria-hidden="true">+</span>
+            {props.newLabel ?? "새 상담"} <Kbd light>Ctrl+N</Kbd>
           </button>
         </div>
         <div className="content-in">{props.children}</div>

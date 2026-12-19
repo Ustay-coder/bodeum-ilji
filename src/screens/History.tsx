@@ -1,0 +1,130 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, seatLabel, sexLabel, statusLabel, type History as H, type RecordRow } from "../api";
+import { RecordPanel } from "../components/RecordPanel";
+import { CHEV_R, EmptyCard, ICON_PEN, Tags, type ShowToast } from "../components/Ui";
+import { WD, ampm } from "../time";
+
+/**
+ * UI-06 학생 상담 이력: 최신순, 달별 카드. 줄은 날짜·시각 | 주호소+분류 꼬리표 / 내용 한 줄 | 조치.
+ * 줄을 누르면 기록 열기.
+ */
+export function History(props: {
+  studentId: number;
+  open: { id: number; changed?: string[] } | null;
+  setOpen: (o: { id: number; changed?: string[] } | null) => void;
+  toast: ShowToast;
+  onEdit: (id: number) => void;
+}) {
+  const [h, setH] = useState<H | null>(null);
+  const [error, setError] = useState(false);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    api.studentHistory(props.studentId).then(setH).catch(() => setError(true));
+  }, [props.studentId, reload]);
+
+  const months = useMemo(() => {
+    const out: { key: string; label: string; rows: RecordRow[] }[] = [];
+    const thisYear = new Date().getFullYear();
+    for (const r of h?.records ?? []) {
+      const d = new Date(r.occurred_at);
+      const key = `${d.getFullYear()}-${d.getMonth()}`;
+      const label = d.getFullYear() === thisYear ? `${d.getMonth() + 1}월` : `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
+      const last = out[out.length - 1];
+      if (last && last.key === key) last.rows.push(r);
+      else out.push({ key, label, rows: [r] });
+    }
+    return out;
+  }, [h]);
+
+  const onDeleted = useCallback(
+    (r: RecordRow) => {
+      props.setOpen(null);
+      setReload((n) => n + 1);
+      props.toast({
+        title: "기록을 휴지통으로 옮겼어요",
+        detail: "30일 동안은 설정 › 휴지통에서 되돌릴 수 있어요",
+        ms: 6000,
+        action: { label: "되돌리기", keys: "Ctrl+Z", onClick: () => void api.recordRestore(r.id).then(() => setReload((n) => n + 1)) },
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.setOpen, props.toast],
+  );
+
+  if (error)
+    return (
+      <p className="alert" role="alert">
+        학생 정보를 불러오지 못했어요.
+      </p>
+    );
+  if (!h) return null;
+  const s = h.student;
+
+  return (
+    <>
+      <div className="hhead">
+        <h1 className="h1">{s.name}</h1>
+        <span className="hmeta">
+          {seatLabel(s)} <span className="sep">·</span> {sexLabel(s.sex)}
+          {s.status !== "enrolled" && (
+            <>
+              {" "}
+              <span className="tag">{statusLabel(s.status)}</span>
+            </>
+          )}{" "}
+          <span className="sep">·</span> 상담 <b>{h.records.length}건</b>
+        </span>
+      </div>
+      {h.records.length === 0 ? (
+        <EmptyCard icon={ICON_PEN} title="아직 상담 기록이 없어요" sub="오른쪽 위 버튼으로 이 학생 상담을 바로 기록할 수 있어요" />
+      ) : (
+        <div className="months">
+          {months.map((m) => (
+            <section key={m.key} aria-label={m.label}>
+              <div className="mhead">
+                <span className="t">{m.label}</span>
+                <span className="n">{m.rows.length}건</span>
+              </div>
+              <div className="day2">
+                {m.rows.map((r) => {
+                  const d = new Date(r.occurred_at);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      className={`hrow ${props.open?.id === r.id ? "sel" : ""}`}
+                      onClick={() => props.setOpen({ id: r.id })}
+                    >
+                      <span className="hd">
+                        <span className="d">
+                          {d.getDate()}일 {WD[d.getDay()]}요일
+                        </span>
+                        <span className="t">{ampm(r.occurred_at)}</span>
+                      </span>
+                      <span className="hm">
+                        <span className="l1">
+                          <span className="cc">{r.chief_complaint || "주호소 없음"}</span>
+                          <Tags names={r.categories} />
+                        </span>
+                        <span className="l2">{r.body.replace(/\s+/g, " ")}</span>
+                      </span>
+                      <span className="ha">
+                        {r.actions.join(", ")}
+                        {r.action_memo ? ` (${r.action_memo})` : ""}
+                      </span>
+                      {CHEV_R}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+      {props.open && (
+        <RecordPanel id={props.open.id} changed={props.open.changed} onClose={() => props.setOpen(null)} onEdit={props.onEdit} onDeleted={onDeleted} />
+      )}
+    </>
+  );
+}
