@@ -9,7 +9,9 @@ use tauri::State;
 
 use crate::AppDb;
 use crate::app_error::{AppError, AppResult};
+use crate::export::{self, PrintRows};
 use crate::logbook::{self, Filter, History, RecordEdit, RosterRow, SearchResult, YearCount};
+use crate::lookups::{self, LookupItem};
 use crate::records::{self, Created, Draft, Lookup, LookupKind, NewRecord, RecordRow};
 use crate::roster_import::{self, CommitResult, Mapping, Opened, Session};
 use crate::search;
@@ -255,4 +257,73 @@ pub fn student_roster(
 #[tauri::command]
 pub fn school_years(db: State<'_, AppDb>) -> AppResult<Vec<YearCount>> {
     with_db(&db, |c| logbook::school_years(c))
+}
+
+// ---- 내보내기·인쇄 (UI-08) ----
+
+/// 엑셀 저장. path는 저장 대화상자에서 고른 곳. 저장한 줄 수를 돌려준다.
+#[tauri::command]
+pub fn export_xlsx(
+    db: State<'_, AppDb>,
+    filter: Filter,
+    path: String,
+    utc_offset_min: i64,
+) -> AppResult<usize> {
+    with_db(&db, |c| {
+        export::write_xlsx(c, &filter, std::path::Path::new(&path), utc_offset_min)
+    })
+}
+
+#[tauri::command]
+pub fn print_rows(db: State<'_, AppDb>, filter: Filter) -> AppResult<PrintRows> {
+    with_db(&db, |c| export::print_rows(c, &filter))
+}
+
+// ---- 설정 (UI-09) ----
+
+#[tauri::command]
+pub fn lookup_all(db: State<'_, AppDb>, kind: LookupKind) -> AppResult<Vec<LookupItem>> {
+    with_db(&db, |c| lookups::all(c, kind))
+}
+
+#[tauri::command]
+pub fn lookup_add(db: State<'_, AppDb>, kind: LookupKind, name: String) -> AppResult<LookupItem> {
+    with_db(&db, |c| lookups::add(c, kind, &name))
+}
+
+#[tauri::command]
+pub fn lookup_rename(
+    db: State<'_, AppDb>,
+    kind: LookupKind,
+    id: i64,
+    name: String,
+) -> AppResult<LookupItem> {
+    with_db(&db, |c| lookups::rename(c, kind, id, &name))
+}
+
+#[tauri::command]
+pub fn lookup_set_active(
+    db: State<'_, AppDb>,
+    kind: LookupKind,
+    id: i64,
+    active: bool,
+) -> AppResult<LookupItem> {
+    with_db(&db, |c| lookups::set_active(c, kind, id, active))
+}
+
+#[tauri::command]
+pub fn lookup_reorder(
+    db: State<'_, AppDb>,
+    kind: LookupKind,
+    ids: Vec<i64>,
+) -> AppResult<Vec<LookupItem>> {
+    if ids.len() > lookups::ITEMS_MAX as usize {
+        return Err(AppError::Validation { field: "order" });
+    }
+    with_db(&db, |c| lookups::reorder(c, kind, &ids))
+}
+
+#[tauri::command]
+pub fn school_name_set(db: State<'_, AppDb>, name: String) -> AppResult<Option<String>> {
+    with_db(&db, |c| students::change_school_name(c, &name))
 }

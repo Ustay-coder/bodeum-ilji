@@ -192,7 +192,7 @@ pub fn update(conn: &mut Connection, id: i64, e: &RecordEdit) -> AppResult<Recor
         &e.action_memo,
     )?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    check_lookups(&tx, &f)?;
+    check_lookups(&tx, &f, id)?;
     let n = tx.execute(
         "UPDATE counseling_record SET occurred_at = ?1, chief_complaint = ?2, body = ?3, action_memo = ?4, updated_at = ?5
          WHERE id = ?6 AND deleted_at IS NULL",
@@ -549,6 +549,38 @@ mod tests {
         );
         // 실패해도 이전 내용 유지
         assert_eq!(get(&c, id).unwrap().body, "고친 내용");
+    }
+
+    #[test]
+    fn edit_keeps_categories_turned_off_later_but_cannot_add_them() {
+        let mut c = db();
+        let s = seed(&mut c);
+        let id = rec(&mut c, s.a, T, s.cats[0], "두통", "머리가 아픔", s.acts[0]);
+        crate::lookups::set_active(&c, LookupKind::Category, s.cats[0], false).unwrap();
+        crate::lookups::set_active(&c, LookupKind::Action, s.acts[0], false).unwrap();
+        let edit = |cats: Vec<i64>, acts: Vec<i64>| RecordEdit {
+            occurred_at: T,
+            category_ids: cats,
+            chief_complaint: None,
+            body: "고침".into(),
+            action_ids: acts,
+            action_memo: None,
+        };
+        // 이미 붙어 있던 꺼진 분류·조치는 그대로 둘 수 있다
+        let r = update(&mut c, id, &edit(vec![s.cats[0]], vec![s.acts[0]])).unwrap();
+        assert_eq!(r.category_ids, vec![s.cats[0]]);
+        // 다른 기록에는 꺼진 분류를 새로 붙일 수 없다
+        let other = rec(&mut c, s.b, T, s.cats[1], "복통", "배", s.acts[1]);
+        assert_eq!(
+            update(&mut c, other, &edit(vec![s.cats[0]], vec![])).unwrap_err(),
+            AppError::Validation {
+                field: "categories"
+            }
+        );
+        assert_eq!(
+            update(&mut c, other, &edit(vec![s.cats[1]], vec![s.acts[0]])).unwrap_err(),
+            AppError::Validation { field: "actions" }
+        );
     }
 
     #[test]

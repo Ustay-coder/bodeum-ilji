@@ -23,13 +23,14 @@ const GEAR_ICON = (
 export type Page = "logs" | "students" | "settings";
 
 /**
- * 사이드바 화면 틀 (시안 v0.6): 일지 목록 · 학생 명부, 맨 아래 설정. 오른쪽 위 새 상담.
+ * 사이드바 화면 틀 (시안 v0.7): 일지 목록 · 학생 명부, 맨 아래 설정.
+ * 오른쪽 위 새 상담 버튼은 일지 목록(과 학생 이력)에만 (12-19 김지안).
  * 학생 이력·휴지통은 윗줄 왼쪽에 "← 돌아갈 곳"이 붙는다.
  */
 export function Shell(props: {
   page: Page;
   onPage: (p: Page) => void;
-  onNew: () => void;
+  onNew?: () => void;
   newLabel?: string;
   back?: { label: string; onClick: () => void };
   children: ReactNode;
@@ -57,10 +58,12 @@ export function Shell(props: {
           ) : (
             <span />
           )}
-          <button type="button" className="bnew" onClick={props.onNew}>
-            <span className="plus" aria-hidden="true">+</span>
-            {props.newLabel ?? "새 상담"} <Kbd light>Ctrl+N</Kbd>
-          </button>
+          {props.onNew && (
+            <button type="button" className="bnew" onClick={props.onNew}>
+              <span className="plus" aria-hidden="true">+</span>
+              {props.newLabel ?? "새 상담"} <Kbd light>Ctrl+N</Kbd>
+            </button>
+          )}
         </div>
         <div className="content-in">{props.children}</div>
       </div>

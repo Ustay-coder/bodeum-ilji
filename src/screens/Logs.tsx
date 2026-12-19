@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Filter, type Lookup, type RecordRow, type SearchResult } from "../api";
 import { Kbd } from "../components/Brand";
+import { ExportDialog } from "../components/ExportDialog";
 import { RecordPanel } from "../components/RecordPanel";
+import type { PrintJob } from "./Print";
 import { CHEV_D, CHEV_R, EmptyCard, ICON_FIND, ICON_PEN, SEARCH, SLIDERS, type ShowToast, useEsc } from "../components/Ui";
 import {
   WD,
@@ -69,8 +71,10 @@ export function Logs(props: {
   toast: ShowToast;
   onEdit: (id: number) => void;
   onHistory: (studentId: number) => void;
+  onPrint: (job: PrintJob) => void;
 }) {
   const { view, setView } = props;
+  const [exportOpen, setExportOpen] = useState(false);
   const [res, setRes] = useState<SearchResult | null>(null);
   const [error, setError] = useState(false);
   const [cats, setCats] = useState<Lookup[]>([]);
@@ -164,6 +168,20 @@ export function Logs(props: {
     [props.setOpen, props.toast],
   );
 
+  /** 내보내기·인쇄에 넘길 지금 조건 */
+  const job = (total: number): PrintJob => {
+    const conds = condParts(view, cats, acts);
+    const short = periodLabel(view);
+    return {
+      filter,
+      range,
+      periodShort: short,
+      periodText: view.period === "range" ? short : `${short} (${rangeLabel(range)})`,
+      conditions: conds.length ? conds.join(" · ") : null,
+      total,
+    };
+  };
+
   const label = view.keyword.trim() ? `${periodLabel(view)} · ‘${view.keyword.trim()}’ 검색` : periodLabel(view);
 
   return (
@@ -250,7 +268,25 @@ export function Logs(props: {
               </span>
             ))}
           </span>
+          {res.total > 0 && (
+            <button type="button" className="tbtn xbtn2" onClick={() => setExportOpen(true)}>
+              {DOWNLOAD}
+              내보내기
+            </button>
+          )}
         </div>
+      )}
+
+      {exportOpen && res && (
+        <ExportDialog
+          job={job(res.total)}
+          toast={props.toast}
+          onClose={() => setExportOpen(false)}
+          onPrint={() => {
+            setExportOpen(false);
+            props.onPrint(job(res.total));
+          }}
+        />
       )}
 
       {res && res.items.length > 0 && (
@@ -336,16 +372,26 @@ export function Logs(props: {
 
 /** 켠 조건 설명: "2학년 · 감염병 · ‘두통’" */
 function describe(v: LogsView, cats: Lookup[], acts: Lookup[]) {
+  return `${[periodLabel(v), ...condParts(v, cats, acts)].join(" · ")} 조건으로 찾았어요`;
+}
+
+/** 기간 말고 켠 조건: 2학년 · 3반 · 감염병 · ‘두통’ */
+function condParts(v: LogsView, cats: Lookup[], acts: Lookup[]) {
   const parts = [
-    periodLabel(v),
     ...v.grades.map((g) => `${g}학년`),
     ...v.classes.map((c) => `${c}반`),
     ...cats.filter((c) => v.cats.includes(c.id)).map((c) => c.name),
     ...acts.filter((a) => v.acts.includes(a.id)).map((a) => a.name),
   ];
   if (v.keyword.trim()) parts.push(`‘${v.keyword.trim()}’`);
-  return `${parts.join(" · ")} 조건으로 찾았어요`;
+  return parts;
 }
+
+const DOWNLOAD = (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />
+  </svg>
+);
 
 /** 찾은 말 연보라 표시 */
 export function Mark(props: { text: string; word: string }) {

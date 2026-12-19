@@ -28,7 +28,7 @@ pub enum LookupKind {
 }
 
 impl LookupKind {
-    fn table(self) -> &'static str {
+    pub(crate) fn table(self) -> &'static str {
         match self {
             LookupKind::Category => "category",
             LookupKind::Action => "action",
@@ -103,6 +103,17 @@ fn all_exist(conn: &Connection, sql: &str, ids: &[i64]) -> AppResult<bool> {
     Ok(true)
 }
 
+/// sql의 ?1 = 각 id, ?2 = keep
+fn all_exist_keep(conn: &Connection, sql: &str, ids: &[i64], keep: i64) -> AppResult<bool> {
+    let mut stmt = conn.prepare(sql)?;
+    for id in ids {
+        if !stmt.exists([*id, keep])? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// 검증을 마친 기록 내용 (학생 제외). 저장·수정이 함께 쓴다.
 pub(crate) struct Fields {
     pub occurred_at: i64,
@@ -154,21 +165,26 @@ pub(crate) fn clean_fields(
     Ok(f)
 }
 
-/// 분류·조치가 모두 있고 사용 중인지
-pub(crate) fn check_lookups(conn: &Connection, f: &Fields) -> AppResult<()> {
-    if !all_exist(
+/// 분류·조치가 모두 있고 사용 중인지. 고치는 기록(keep)에 이미 붙어 있던 것은 꺼져 있어도 둔다.
+/// 새 기록은 keep = 0 (그런 id는 없다).
+pub(crate) fn check_lookups(conn: &Connection, f: &Fields, keep: i64) -> AppResult<()> {
+    if !all_exist_keep(
         conn,
-        "SELECT 1 FROM category WHERE id = ?1 AND active = 1",
+        "SELECT 1 FROM category c WHERE c.id = ?1 AND (c.active = 1 OR EXISTS
+           (SELECT 1 FROM record_category rc WHERE rc.record_id = ?2 AND rc.category_id = c.id))",
         &f.categories,
+        keep,
     )? {
         return Err(AppError::Validation {
             field: "categories",
         });
     }
-    if !all_exist(
+    if !all_exist_keep(
         conn,
-        "SELECT 1 FROM action WHERE id = ?1 AND active = 1",
+        "SELECT 1 FROM action a WHERE a.id = ?1 AND (a.active = 1 OR EXISTS
+           (SELECT 1 FROM record_action ra WHERE ra.record_id = ?2 AND ra.action_id = a.id))",
         &f.actions,
+        keep,
     )? {
         return Err(AppError::Validation { field: "actions" });
     }
@@ -195,7 +211,7 @@ pub fn create(conn: &mut Connection, r: &NewRecord) -> AppResult<Created> {
     if !all_exist(&tx, "SELECT 1 FROM student WHERE id = ?1", &students)? {
         return Err(AppError::Validation { field: "students" });
     }
-    check_lookups(&tx, &f)?;
+    check_lookups(&tx, &f, 0)?;
     let group_id = (students.len() > 1).then(new_group_id).transpose()?;
     let now = now_ms();
     let mut record_ids = Vec::with_capacity(students.len());

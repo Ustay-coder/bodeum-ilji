@@ -24,6 +24,8 @@ export type AppError =
   | { code: "DUPLICATE_STUDENT"; student_id: number }
   | { code: "NOT_FOUND" }
   | { code: "FILE_UNREADABLE" }
+  | { code: "FILE_UNWRITABLE" }
+  | { code: "DUPLICATE_NAME" }
   | { code: "NO_IMPORT" }
   | { code: "NOT_READY" }
   | { code: "STORAGE" };
@@ -104,6 +106,10 @@ export type RosterRow = { student: Student; chosung: string; count: number; last
 export type YearCount = { school_year: number; enrolled: number; inactive: number };
 export type Status = Student["status"];
 
+export type LookupKind = "category" | "action";
+export type LookupItem = { id: number; name: string; active: boolean; used: number };
+export type PrintRows = { items: RecordRow[]; truncated: boolean };
+
 export type Draft = { step: number; payload: string; updated_at: number };
 
 export const api = {
@@ -138,6 +144,18 @@ export const api = {
   schoolYears: () => invoke<YearCount[]>("school_years"),
   studentUpdate: (id: number, input: StudentInput) => invoke<Student>("student_update", { id, input }),
   studentSetStatus: (id: number, status: Status) => invoke<Student>("student_set_status", { id, status }),
+  // S7 내보내기·인쇄 (UI-08). 시간대는 PC 기준으로 엑셀 일시를 쓴다
+  exportXlsx: (filter: Filter, path: string) =>
+    invoke<number>("export_xlsx", { filter, path, utcOffsetMin: -new Date().getTimezoneOffset() }),
+  printRows: (filter: Filter) => invoke<PrintRows>("print_rows", { filter }),
+  // S7 설정 (UI-09)
+  lookupAll: (kind: LookupKind) => invoke<LookupItem[]>("lookup_all", { kind }),
+  lookupAdd: (kind: LookupKind, name: string) => invoke<LookupItem>("lookup_add", { kind, name }),
+  lookupRename: (kind: LookupKind, id: number, name: string) => invoke<LookupItem>("lookup_rename", { kind, id, name }),
+  lookupSetActive: (kind: LookupKind, id: number, active: boolean) =>
+    invoke<LookupItem>("lookup_set_active", { kind, id, active }),
+  lookupReorder: (kind: LookupKind, ids: number[]) => invoke<LookupItem[]>("lookup_reorder", { kind, ids }),
+  schoolNameSet: (name: string) => invoke<string | null>("school_name_set", { name }),
 };
 
 /** PC 시간대 기준 그날 0시~다음날 0시 (ms) */

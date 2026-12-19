@@ -4,6 +4,8 @@
 //! S2: 시작할 때 암호화 DB(SQLCipher)와 DPAPI 키를 열거나 처음 만든다.
 //! S3: 스키마 v1과 기본 분류·조치 목록, 학년도 규칙.
 //! S4: 최초 설정, 학생 명부, 엑셀 가져오기, 바로 추가.
+//! S6: 일지 목록 본판, 기록 고치기·휴지통, 학생 이력, 학생 명부.
+//! S7: 엑셀 내보내기, 인쇄 미리보기, 설정(학교 이름, 분류·조치 관리).
 //! S5: 상담 기록 6단계(학생 찾기, 저장, 여러 학생), 임시 저장. 학교명 첫 화면 대신 첫 실행 안내.
 //! Tech Spec C, E, G 참고.
 
@@ -12,7 +14,9 @@ pub mod chosung;
 pub mod commands;
 pub mod db;
 pub mod error;
+pub mod export;
 pub mod logbook;
+pub mod lookups;
 mod records;
 pub mod roster_import;
 pub mod schema;
@@ -146,6 +150,14 @@ pub fn run() {
             commands::student_history,
             commands::student_roster,
             commands::school_years,
+            commands::export_xlsx,
+            commands::print_rows,
+            commands::lookup_all,
+            commands::lookup_add,
+            commands::lookup_rename,
+            commands::lookup_set_active,
+            commands::lookup_reorder,
+            commands::school_name_set,
         ])
         .run(tauri::generate_context!())
         .expect("보듬일지를 시작하지 못했습니다");

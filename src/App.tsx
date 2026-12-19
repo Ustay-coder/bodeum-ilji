@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type AppStatus, type Student } from "./api";
+import { api, type AppStatus, type LookupKind, type Student } from "./api";
 import { Kbd } from "./components/Brand";
 import { Shell, type Page } from "./components/Shell";
 import type { ToastMsg } from "./components/Ui";
 import { History } from "./screens/History";
 import { Import } from "./screens/Import";
 import { Logs, initialLogsView, type LogsView } from "./screens/Logs";
+import { Lookups } from "./screens/Lookups";
+import { PrintPreview, type PrintJob } from "./screens/Print";
 import { OpenErrorScreen } from "./screens/OpenErrorScreen";
 import { RecordFlow } from "./screens/record/Record";
 import { RecordEdit } from "./screens/record/RecordEdit";
@@ -26,9 +28,11 @@ type Screen =
   | { kind: "edit"; id: number; back: Back }
   | { kind: "history"; studentId: number; from: "logs" | "students" }
   | { kind: "trash" }
+  | { kind: "lookups"; tab: LookupKind }
+  | { kind: "print"; job: PrintJob }
   | { kind: Page };
 
-const SHELL = new Set(["logs", "students", "settings", "trash", "history"]);
+const SHELL = new Set(["logs", "students", "settings", "trash", "lookups", "history"]);
 
 function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -124,7 +128,7 @@ function App() {
   };
   const edit = (id: number, back: Back) => go({ kind: "edit", id, back });
   const page: Page =
-    screen.kind === "trash"
+    screen.kind === "trash" || screen.kind === "lookups"
       ? "settings"
       : screen.kind === "history"
         ? screen.from
@@ -148,6 +152,7 @@ function App() {
               setLogsOpen(null);
               toHistory(sid, "logs");
             }}
+            onPrint={(job) => go({ kind: "print", job })}
           />
         );
       case "students":
@@ -165,8 +170,19 @@ function App() {
         );
       case "trash":
         return <Trash toast={showToast} />;
+      case "lookups":
+        return <Lookups tab={screen.tab} onTab={(tab) => setScreen({ kind: "lookups", tab })} toast={showToast} />;
       default:
-        return <Settings onTrash={() => go({ kind: "trash" })} />;
+        return (
+          <Settings
+            version={status.version}
+            schoolName={status.school_name}
+            onSchoolName={(name) => setStatus((s) => (s ? { ...s, school_name: name } : s))}
+            onTrash={() => go({ kind: "trash" })}
+            onLookups={(tab) => go({ kind: "lookups", tab })}
+            toast={showToast}
+          />
+        );
     }
   };
 
@@ -239,6 +255,9 @@ function App() {
           }}
         />
       )}
+      {screen.kind === "print" && (
+        <PrintPreview job={screen.job} schoolName={status.school_name} onClose={() => go({ kind: "logs" })} />
+      )}
       {SHELL.has(screen.kind) && (
         <Shell
           page={page}
@@ -246,12 +265,19 @@ function App() {
             setLogsOpen(null);
             go({ kind: p });
           }}
-          onNew={() => (screen.kind === "history" ? newForStudent(screen.studentId) : newRecord())}
+          // 새 상담 버튼은 일지 목록과 학생 이력에만 (12-19 김지안). Ctrl+N은 어디서나 된다
+          onNew={
+            screen.kind === "history"
+              ? () => newForStudent(screen.studentId)
+              : screen.kind === "logs"
+                ? () => newRecord()
+                : undefined
+          }
           newLabel={screen.kind === "history" ? "이 학생 새 상담" : undefined}
           back={
             screen.kind === "history"
               ? { label: screen.from === "students" ? "학생 명부" : "일지 목록", onClick: () => go({ kind: screen.from }) }
-              : screen.kind === "trash"
+              : screen.kind === "trash" || screen.kind === "lookups"
                 ? { label: "설정", onClick: () => go({ kind: "settings" }) }
                 : undefined
           }

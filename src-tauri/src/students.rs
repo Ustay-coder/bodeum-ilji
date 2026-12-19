@@ -263,6 +263,18 @@ pub fn school_name(conn: &Connection) -> AppResult<Option<String>> {
         .optional()?)
 }
 
+/// 설정에서 학교 이름 바꾸기. 비우면 지운다 (인쇄 머리에 학교 이름이 빠짐).
+pub fn change_school_name(conn: &Connection, name: &str) -> AppResult<Option<String>> {
+    if clean_name(name).is_empty() {
+        conn.execute("DELETE FROM app_setting WHERE key = 'school_name'", [])?;
+        // 학교 이름으로 첫 실행 여부를 보던 예전 설치도 다시 안내로 가지 않게
+        set_onboarded(conn)?;
+        return Ok(None);
+    }
+    set_school_name(conn, name)?;
+    school_name(conn)
+}
+
 pub fn set_school_name(conn: &Connection, name: &str) -> AppResult<()> {
     let name = clean_name(name);
     if !(1..=50).contains(&name.chars().count()) {

@@ -37,8 +37,13 @@ export function RecordEdit(props: { id: number; onClose: () => void; onSaved: (r
     Promise.all([api.recordGet(props.id), api.lookupList("category"), api.lookupList("action")])
       .then(([r, c, a]) => {
         setOrig(r);
-        setCats(c);
-        setActs(a);
+        // 나중에 꺼진 분류·조치도 이 기록에 붙어 있으면 타일로 보여 준다 (S7 설정)
+        const withOff = (list: Lookup[], ids: number[], names: string[]) => [
+          ...list,
+          ...ids.flatMap((id, i) => (list.some((x) => x.id === id) ? [] : [{ id, name: names[i] }])),
+        ];
+        setCats(withOff(c, r.category_ids, r.categories));
+        setActs(withOff(a, r.action_ids, r.actions));
         setForm({
           students: [r.student],
           categoryIds: r.category_ids,
