@@ -47,9 +47,9 @@ export function matches(r: RosterRow, raw: string): boolean {
  * UI-07 학생 명부 (사이드바, 12-19 김지안): 학년 탭 + 검색, 요약 줄(학년도·재학·전출/졸업·학생 추가),
  * 반별 카드. 줄을 누르면 오른쪽 패널(정보·상담 건수·이력). 학생은 지우지 않고 전출·졸업으로만 처리.
  */
-export function Students(props: { toast: ShowToast; onImport: () => void; onHistory: (studentId: number) => void }) {
+export function Students(props: { toast: ShowToast; onImport: () => void; onHistory: (studentId: number) => void; initialYear?: number }) {
   const [years, setYears] = useState<YearCount[] | null>(null);
-  const [year, setYear] = useState(currentSchoolYear());
+  const [year, setYear] = useState(props.initialYear ?? currentSchoolYear());
   const [inactive, setInactive] = useState(false);
   const [grade, setGrade] = useState(0);
   const [q, setQ] = useState("");

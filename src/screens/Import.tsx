@@ -8,7 +8,10 @@ import { StepFrame } from "./record/Record";
 import { HOWTO_SCENE } from "./onboarding/howto";
 import "./onboarding/howto.css";
 
-const LABELS = ["명부", "이름 열", "등록"];
+const LABELS = ["명부", "열 확인", "등록"];
+
+/** 등록 결과: 등록한 학생 수, 작년 학생과 이은 수, 학년도 */
+export type Registered = { count: number; linked: number; year: number };
 
 /**
  * UI-07 학생 명부 가져오기 (UI 시안 01~03): ① 명부 올리기 → ② 이름 열 → ③ 등록 (FR-B03, FR-B06).
@@ -18,7 +21,7 @@ const LABELS = ["명부", "이름 열", "등록"];
 export function Import(props: {
   first: boolean;
   onBack?: () => void;
-  onRegistered: (count: number) => void;
+  onRegistered: (r: Registered) => void;
   onSkip: () => void;
   onClose: () => void;
 }) {
@@ -153,11 +156,13 @@ function UploadStep(props: {
     <StepFrame
       dir={props.dir}
       title="학생 명부를 올려 주세요"
-      onBack={props.onBack}
+      onBack={props.first ? props.onBack : undefined}
       action={
-        <button type="button" className="b2" onClick={props.onSkip}>
-          명부 없이 먼저 시작하기 <span aria-hidden="true">→</span>
-        </button>
+        props.first ? (
+          <button type="button" className="b2" onClick={props.onSkip}>
+            명부 없이 먼저 시작하기 <span aria-hidden="true">→</span>
+          </button>
+        ) : undefined
       }
     >
       <button type="button" className={`drop ${over ? "over" : ""}`} onClick={pick} disabled={busy} autoFocus>
@@ -326,7 +331,7 @@ function ConfirmStep(props: {
   first: boolean;
   mapping: Mapping;
   onBack: () => void;
-  onDone: (count: number) => void;
+  onDone: (r: Registered) => void;
 }) {
   const base = useMemo(() => currentSchoolYear(), []);
   // 1·2월에 가져오면 새 학년도 명부일 가능성이 커서 묻는다 (기본: 새 학년도)
@@ -364,7 +369,7 @@ function ConfirmStep(props: {
     try {
       const choices = ask.map((a) => ({ key: a.key, prev_id: picks[a.key] ?? null }));
       const r = await api.importCommit(props.mapping, year, choices);
-      props.onDone(r.created + r.updated);
+      props.onDone({ count: r.created + r.updated, linked: r.linked, year });
     } catch {
       setError("등록하지 못했어요. 아무 학생도 바뀌지 않았어요. 다시 시도해 주세요.");
       setBusy(false);
@@ -438,7 +443,7 @@ function ConfirmStep(props: {
             <span>
               <span className="muted">작년 기록과 연결된 학생</span> <b>{preview.linked}명</b>
             </span>
-            <span className="dot" aria-hidden="true">
+            <span className="sep" aria-hidden="true">
               ·
             </span>
             <span>
@@ -446,7 +451,7 @@ function ConfirmStep(props: {
             </span>
             {ask.length > 0 && (
               <>
-                <span className="dot" aria-hidden="true">
+                <span className="sep" aria-hidden="true">
                   ·
                 </span>
                 <span>

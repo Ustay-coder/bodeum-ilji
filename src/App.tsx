@@ -53,6 +53,11 @@ function typing(t: EventTarget | null) {
 function App() {
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
+  // 명부를 가져온 뒤 학생 명부를 그 학년도로 연다. 다른 화면으로 가면 잊는다
+  const [rosterYear, setRosterYear] = useState<number | null>(null);
+  useEffect(() => {
+    if (screen.kind !== "students") setRosterYear(null);
+  }, [screen.kind]);
   const [failed, setFailed] = useState(false);
   const [toast, setToastState] = useState<(ToastMsg & { seq: number }) | null>(null);
   const [highlight, setHighlight] = useState<number[]>([]);
@@ -191,7 +196,15 @@ function App() {
           />
         );
       case "students":
-        return <Students toast={showToast} onImport={() => go({ kind: "import", first: false })} onHistory={(sid) => toHistory(sid, "students")} />;
+        return (
+          <Students
+            key={rosterYear ?? 0}
+            initialYear={rosterYear ?? undefined}
+            toast={showToast}
+            onImport={() => go({ kind: "import", first: false })}
+            onHistory={(sid) => toHistory(sid, "students")}
+          />
+        );
       case "history":
         return (
           <History
@@ -275,12 +288,14 @@ function App() {
         <Import
           first={screen.first}
           onBack={() => setScreen({ kind: "start" })}
-          onRegistered={(n) => {
+          onRegistered={(r) => {
+            const linked = r.linked > 0 ? `작년 기록과 이어진 학생 ${r.linked}명` : undefined;
             if (screen.first) {
-              showToast({ title: `학생 ${n}명을 등록했어요`, detail: "이제 첫 상담을 기록해 보세요", ms: 4000 });
+              showToast({ title: `학생 ${r.count}명을 등록했어요`, detail: linked ?? "이제 첫 상담을 기록해 보세요", ms: 4000 });
               setScreen({ kind: "record", n: 0 });
             } else {
-              showToast({ title: `학생 ${n}명을 가져왔어요`, detail: "학생 명부에서 확인할 수 있어요", ms: 4000 });
+              showToast({ title: `${r.year}학년도 학생 ${r.count}명을 등록했어요`, detail: linked ?? "학생 명부에서 확인할 수 있어요", ms: 5000 });
+              setRosterYear(r.year);
               setScreen({ kind: "students" });
             }
           }}
