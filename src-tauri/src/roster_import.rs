@@ -587,6 +587,15 @@ pub fn commit(
             *slot = c.prev_id;
         }
     }
+    // 한 작년 학생은 올해 한 학생과만 잇는다 (동명이인 3명 이상에서 겹쳐 고른 경우, 앞 줄을 남김)
+    let mut seen = std::collections::BTreeSet::new();
+    for slot in links.iter_mut() {
+        if let Some(p) = *slot {
+            if !seen.insert(p) {
+                *slot = None;
+            }
+        }
+    }
     let now = now_ms();
     let mut r = CommitResult {
         created: 0,
@@ -821,6 +830,34 @@ mod tests {
         let mut s = input(g, cl, n, name);
         s.school_year = year;
         s
+    }
+
+    #[test]
+    fn three_same_names_ask_each_and_one_last_year_student_links_once() {
+        let mut c = db();
+        let a = create(&c, &year_input(2026, 2, 1, 7, "가상민준")).unwrap();
+        let b = create(&c, &year_input(2026, 2, 2, 8, "가상민준")).unwrap();
+        create(&c, &year_input(2026, 2, 3, 9, "가상민준")).unwrap();
+        let list = vec![
+            year_input(2027, 3, 1, 2, "가상민준"),
+            year_input(2027, 3, 2, 4, "가상민준"),
+            year_input(2027, 3, 3, 6, "가상민준"),
+        ];
+        let (_, plan) = plan_links(&c, &list).unwrap();
+        assert_eq!((plan.linked, plan.fresh, plan.ask.len()), (0, 0, 3));
+        assert!(plan.ask.iter().all(|x| x.candidates.len() == 3));
+        // 같은 작년 학생을 두 줄에서 고르면 앞 줄만 잇는다
+        let pick = |key, id| Choice {
+            key,
+            prev_id: Some(id),
+        };
+        let r = commit(
+            &mut c,
+            &list,
+            &[pick(0, a.id), pick(1, a.id), pick(2, b.id)],
+        )
+        .unwrap();
+        assert_eq!(r.linked, 2);
     }
 
     #[test]

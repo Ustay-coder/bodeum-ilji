@@ -1113,3 +1113,4 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .relink .loc { background: #fff; }
 .relink .rl-note { margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 20px; }
 .relink .xbtns { margin-top: 14px; }
+.linkrow .lc button.taken:not([aria-checked="true"]) { border-style: dashed; color: var(--faint); }

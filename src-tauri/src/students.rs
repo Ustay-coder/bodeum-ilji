@@ -351,7 +351,9 @@ pub struct LinkOptions {
 
 fn prev_of(conn: &Connection, id: i64) -> AppResult<Option<i64>> {
     Ok(conn
-        .query_row("SELECT prev_id FROM student WHERE id = ?1", [id], |r| r.get(0))
+        .query_row("SELECT prev_id FROM student WHERE id = ?1", [id], |r| {
+            r.get(0)
+        })
         .optional()?
         .flatten())
 }
@@ -359,7 +361,9 @@ fn prev_of(conn: &Connection, id: i64) -> AppResult<Option<i64>> {
 fn linked_from(conn: &Connection, prev_id: i64, except: i64) -> AppResult<Option<Student>> {
     Ok(conn
         .query_row(
-            &format!("SELECT {COLUMNS} FROM student WHERE prev_id = ?1 AND id != ?2 ORDER BY id LIMIT 1"),
+            &format!(
+                "SELECT {COLUMNS} FROM student WHERE prev_id = ?1 AND id != ?2 ORDER BY id LIMIT 1"
+            ),
             (prev_id, except),
             row_to_student,
         )
@@ -383,7 +387,10 @@ pub fn link_options(conn: &Connection, id: i64) -> AppResult<LinkOptions> {
     let mut options = Vec::with_capacity(cands.len());
     for c in cands {
         let linked_to = linked_from(conn, c.id, id)?;
-        options.push(LinkOption { student: c, linked_to });
+        options.push(LinkOption {
+            student: c,
+            linked_to,
+        });
     }
     Ok(LinkOptions { current, options })
 }
@@ -737,6 +744,9 @@ pub(crate) mod tests {
         assert_eq!(past_ids(&c, z.id).unwrap(), vec![a.id], "서로 바뀜");
         relink(&mut c, x.id, None).unwrap();
         assert!(past_ids(&c, x.id).unwrap().is_empty());
-        assert!(relink(&mut c, x.id, Some(z.id)).is_err(), "같은 학년도와는 못 이음");
+        assert!(
+            relink(&mut c, x.id, Some(z.id)).is_err(),
+            "같은 학년도와는 못 이음"
+        );
     }
 }

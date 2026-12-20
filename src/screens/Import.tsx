@@ -483,17 +483,30 @@ function ConfirmStep(props: {
                   <span className="muted small">올해 {seatLabel(a.student) || "번호 없음"}</span>
                 </span>
                 <span className="lc" role="radiogroup" aria-label={`${a.student.name} 작년 학생`}>
-                  {a.candidates.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={picks[a.key] === c.id}
-                      onClick={() => setPicks((p) => ({ ...p, [a.key]: c.id }))}
-                    >
-                      작년 {seatLabel(c) || "번호 없음"}
-                    </button>
-                  ))}
+                  {a.candidates.map((c) => {
+                    // 동명이인이 여럿이면 한 작년 학생은 한 줄에서만 고른다. 다른 줄에서 고른 학생을 고르면 그 줄은 다시 고르게 한다
+                    const takenBy = ask.find((o) => o.key !== a.key && picks[o.key] === c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        role="radio"
+                        className={takenBy ? "taken" : undefined}
+                        title={takenBy ? `올해 ${seatLabel(takenBy.student) || "번호 없음"} 학생에게 고른 학생이에요` : undefined}
+                        aria-checked={picks[a.key] === c.id}
+                        onClick={() =>
+                          setPicks((p) => {
+                            const n = { ...p };
+                            for (const o of ask) if (o.key !== a.key && n[o.key] === c.id) delete n[o.key];
+                            n[a.key] = c.id;
+                            return n;
+                          })
+                        }
+                      >
+                        작년 {seatLabel(c) || "번호 없음"}
+                      </button>
+                    );
+                  })}
                   <button
                     type="button"
                     role="radio"
