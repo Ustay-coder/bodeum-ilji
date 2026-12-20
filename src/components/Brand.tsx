@@ -1,3 +1,6 @@
+import { useLayoutEffect, useRef } from "react";
+import { flyLogoInto } from "../screens/onboarding/motion";
+
 /** 워드마크 (로고는 임시) */
 export function Mark(props: { size?: number }) {
   const s = props.size ?? 28;
@@ -11,11 +14,17 @@ export function Mark(props: { size?: number }) {
   );
 }
 
-export function Wordmark() {
+/** fly: 시작 화면 로고가 날아와 앉는 자리 (온보딩 01) */
+export function Wordmark(props: { fly?: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const fly = props.fly;
+  useLayoutEffect(() => {
+    if (fly) flyLogoInto(ref.current?.querySelector("svg") ?? null);
+  }, [fly]);
   return (
-    <span className="wordmark">
+    <span className={`wordmark ${fly ? "flown" : ""}`} ref={ref}>
       <Mark />
-      보듬일지
+      <span className="wm-name">보듬일지</span>
     </span>
   );
 }

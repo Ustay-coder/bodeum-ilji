@@ -1121,3 +1121,118 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .upd-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 4px; background: #5548A8; transition: width .2s ease-out; }
 .upd-fill.wait { width: 30%; animation: updWait 1.2s ease-in-out infinite alternate; }
 @keyframes updWait { from { left: 0; } to { left: 70%; } }
+
+/* ===== 온보딩 몰입 모션 (12-20 김지안 "100배 더 몰입감 있게") =====
+   00 시작: 뒤 은은한 빛 + 시작하기를 누르면 글자는 흩어지고 로고는 다음 화면 워드마크로 날아감
+   01: 파일을 놓으면 파일 카드 → 읽는 줄 → 찾은 열 꼬리표가 하나씩
+   02: 열 머리 꼬리표가 차례로 떨어져 붙고 칸이 줄마다 나타남
+   03: 학년 칸이 하나씩 올라오며 세어 올라감
+   단계 사이: 나감 0.2초 → 들어옴 0.45초. 스테퍼: 체크 톡, 현재 알약이 펴지며 후광
+   04: 준비됐어요 + 색종이 → 막이 걷히며 상담 기록 ① */
+
+.start-glow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.start-glow span { position: absolute; width: 520px; height: 520px; border-radius: 50%; filter: blur(80px); opacity: .55; animation: fadeOnly 1.2s ease-out both; }
+.start-glow span:first-child { left: calc(50% - 460px); top: calc(50% - 380px); background: #e4e0f8; animation: fadeOnly 1.2s ease-out both, drift1 14s ease-in-out infinite alternate; }
+.start-glow span:last-child { left: calc(50% - 40px); top: calc(50% - 120px); background: #f0e9f9; animation: fadeOnly 1.2s .2s ease-out both, drift2 17s ease-in-out infinite alternate; }
+@keyframes drift1 { to { transform: translate(90px, 60px) scale(1.08); } }
+@keyframes drift2 { to { transform: translate(-80px, -50px) scale(.94); } }
+.start-in { position: relative; }
+.start-notes, .start-restore { z-index: 1; }
+.start.leaving .start-name,
+.start.leaving .lead,
+.start.leaving .start-go { animation: outUp .22s ease-in both; }
+.start.leaving .start-notes,
+.start.leaving .start-restore,
+.start.leaving .start-glow { animation: fadeOut .22s ease-in both; }
+.start.leaving .start-logo { animation: none; }
+@keyframes outUp { to { opacity: 0; transform: translateY(-10px); } }
+@keyframes fadeOut { to { opacity: 0; } }
+
+/* 01 머리: 로고가 내려앉은 뒤 이름·스테퍼가 들어옴 */
+.wordmark.flown .wm-name { animation: inR2 .4s var(--ease) .5s both; }
+@keyframes inR2 { from { opacity: 0; transform: translateX(-6px); } }
+.onb .rec-top > .stp, .onb .rec-top > .right { animation: fadeOnly .45s ease-out .35s both; }
+
+/* 단계 사이 나감 */
+.rec.leave-fwd .rec-col { animation: outL .2s ease-in both; }
+.rec.leave-bwd .rec-col { animation: outR .2s ease-in both; }
+.rec.leave-fwd .rec-foot-in > *, .rec.leave-bwd .rec-foot-in > * { animation: fadeOut .18s ease-in both; }
+@keyframes outL { to { opacity: 0; transform: translateX(-24px); } }
+@keyframes outR { to { opacity: 0; transform: translateX(24px); } }
+
+/* 01 읽는 중 → 찾음 */
+.drop.reading { border-style: solid; border-color: var(--accent); background: #fbfaff; cursor: progress; }
+.rd { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.rd-file {
+  position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 12px; height: 56px; padding: 0 20px 0 16px;
+  border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 12px 28px rgba(32,35,45,.12);
+  font-size: 16px; color: var(--text); animation: land .55s cubic-bezier(.34,1.3,.64,1) both;
+}
+@keyframes land { from { opacity: 0; transform: translateY(-28px) rotate(-2deg) scale(1.04); } }
+.rd-file.ok { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 6px var(--accent-soft), 0 12px 28px rgba(32,35,45,.10); transition: box-shadow .3s var(--ease); }
+.rd-rows { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; animation: fadeOnly .3s both; }
+.rd-scan { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--accent-soft); }
+.rd-scan::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; background: var(--accent); border-radius: 2px; animation: scan 1s cubic-bezier(.45,0,.2,1) infinite; }
+@keyframes scan { from { left: -40%; } to { left: 100%; } }
+.rd > b { font-size: 18px; font-weight: 500; }
+.rd-done { display: inline-flex; align-items: center; gap: 8px; color: var(--accent-strong); animation: riseY2 .35s var(--ease) both; }
+.rd-tick { stroke-dasharray: 24; animation: draw24 .35s .1s ease-out both; }
+@keyframes draw24 { from { stroke-dashoffset: 24; } }
+.rd-tags { display: flex; gap: 6px; min-height: 30px; }
+.rd-tags span { height: 30px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 8px; border: 1px solid #dcd8f3; background: var(--accent-soft); color: var(--accent-strong); font-size: 14px; font-weight: 500; animation: tagdrop .4s cubic-bezier(.34,1.45,.64,1) both; }
+@keyframes tagdrop { from { opacity: 0; transform: translateY(-10px) scale(.85); } }
+
+/* 02 꼬리표가 차례로 붙고 칸이 줄마다 */
+.onb .col select { animation: tagdrop .42s cubic-bezier(.34,1.45,.64,1) calc(.3s + var(--i, 0) * .06s) both; }
+.onb .col .cell { animation: fadeOnly .3s ease-out calc(.15s + var(--r, -1) * .05s + .05s) both; }
+
+/* 03 학년 칸 */
+.gcell { animation: riseY2 .45s var(--ease) both; }
+
+/* 스테퍼: 체크 톡, 현재 알약이 펴지며 후광 */
+.stp .done .dot2 svg { animation: tickPop .4s cubic-bezier(.34,1.6,.64,1) both; }
+@keyframes tickPop { from { transform: scale(0) rotate(-30deg); } }
+.stp .cur .dot2 { overflow: hidden; max-width: 220px; animation: curGrow .5s cubic-bezier(.34,1.3,.64,1) .1s both, halo 1.4s .45s ease-out both; }
+@keyframes curGrow { from { max-width: 28px; padding-right: 4px; } }
+@keyframes halo { from { box-shadow: 0 0 0 0 rgba(85,72,168,.45); } 40% { box-shadow: 0 0 0 8px rgba(85,72,168,0); } to { box-shadow: 0 0 0 0 rgba(85,72,168,0); } }
+
+/* 04 준비 완료 */
+.ready { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.ready-veil {
+  position: absolute; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+  animation: veil 1.8s ease-in both;
+}
+@keyframes veil { 0%, 75% { opacity: 1; visibility: visible; } to { opacity: 0; visibility: hidden; } }
+.ready-disc { transform-origin: 48px 48px; animation: pop .5s cubic-bezier(.3,1.6,.5,1) both; }
+.ready-ring { transform-origin: 48px 48px; opacity: 0; animation: ring .9s .25s ease-out both; }
+@keyframes ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.6); } }
+.ready-tick { stroke-dasharray: 60; animation: draw60 .5s .35s ease-out both; }
+@keyframes draw60 { from { stroke-dashoffset: 60; } }
+.ready-title { font-size: 32px; line-height: 44px; font-weight: 400; letter-spacing: -0.02em; animation: riseY2 .5s .5s var(--ease) both; }
+.confetti { position: absolute; inset: 0; overflow: hidden; }
+.confetti span {
+  position: absolute; left: 50%; top: calc(50% - 30px); opacity: 0;
+  animation-name: confetti; animation-fill-mode: both; animation-timing-function: linear;
+}
+@keyframes confetti {
+  from { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(.4); animation-timing-function: cubic-bezier(.2,.8,.4,1); }
+  30% { opacity: 1; transform: translate(var(--ux), var(--uy)) rotate(var(--ur)) scale(1); animation-timing-function: cubic-bezier(.5,0,.8,.6); }
+  80% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--dr)) scale(1); }
+}
+
+/* 막이 걷히며 ①: 윗줄 1.4초, 본문 1.6초, 현재 단계 알약 1.6초 + 후광 */
+.rec.intro .rec-top { animation: fadeOnly .6s ease-out 1.4s both; }
+.rec.intro .rec-col { animation: inR .45s var(--ease) 1.6s both; }
+.rec.intro .rec-foot { animation: fadeOnly .45s ease-out 1.6s both; }
+.rec.intro .stp .cur .dot2 { animation-delay: 1.6s, 1.9s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .start-glow span, .start.leaving *, .wordmark.flown .wm-name, .onb .rec-top > *, .rd *, .rd-file,
+  .onb .col select, .onb .col .cell, .gcell, .stp .done .dot2 svg, .stp .cur .dot2,
+  .ready-disc, .ready-ring, .ready-tick, .ready-title, .rec.intro .rec-top, .rec.intro .rec-foot { animation: none !important; }
+  .rec.leave-fwd .rec-col, .rec.leave-bwd .rec-col { animation: none; }
+  .rec.intro .rec-col { animation: fadeOnly .3s ease-out both; }
+  .ready-veil { animation: veilQuiet 1.2s ease-in both; }
+  @keyframes veilQuiet { 0%, 70% { opacity: 1; visibility: visible; } to { opacity: 0; visibility: hidden; } }
+}

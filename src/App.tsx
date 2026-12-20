@@ -20,6 +20,7 @@ import { ApprovalSettings, Settings } from "./screens/Settings";
 import { Students } from "./screens/Students";
 import { Trash } from "./screens/Trash";
 import { Start } from "./screens/onboarding/Start";
+import { Ready } from "./screens/onboarding/Ready";
 import { addDays, startOfDay } from "./time";
 
 /** 기록 열기 패널: 고친 직후면 바뀐 칸을 강조 */
@@ -30,7 +31,7 @@ type Screen =
   | { kind: "loading" }
   | { kind: "start" }
   | { kind: "import"; first: boolean }
-  | { kind: "record"; n: number; students?: Student[] }
+  | { kind: "record"; n: number; students?: Student[]; intro?: boolean }
   | { kind: "edit"; id: number; back: Back }
   | { kind: "history"; studentId: number; from: "logs" | "students" }
   | { kind: "trash" }
@@ -71,12 +72,27 @@ function App() {
   const [bk, setBk] = useState<BackupStatus | null>(null);
   const [bkDlg, setBkDlg] = useState(false);
   const [upd, setUpd] = useState<UpdateInfo | null>(null);
+  // 온보딩 04 준비 완료 막 (색종이)
+  const [ready, setReady] = useState(false);
   const seq = useRef(0);
+  const toastLater = useRef(0);
 
   const showToast = useCallback((t: ToastMsg) => {
+    window.clearTimeout(toastLater.current);
     seq.current += 1;
     setToastState({ ...t, seq: seq.current });
   }, []);
+  /** 준비 완료 막이 걷히고 ①이 올라온 뒤 알림 (시안: 2초) */
+  const finishOnboarding = useCallback(
+    (t: ToastMsg) => {
+      setReady(true);
+      setScreen({ kind: "record", n: 0, intro: true });
+      window.clearTimeout(toastLater.current);
+      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      toastLater.current = window.setTimeout(() => showToast(t), reduce ? 1200 : 2000);
+    },
+    [showToast],
+  );
   const setLogsViewFn = useCallback((f: (v: LogsView) => LogsView) => setLogsView(f), []);
 
   useEffect(() => {
@@ -301,8 +317,7 @@ function App() {
           onRegistered={(r) => {
             const linked = r.linked > 0 ? `작년 기록과 이어진 학생 ${r.linked}명` : undefined;
             if (screen.first) {
-              showToast({ title: `학생 ${r.count}명을 등록했어요`, detail: linked ?? "이제 첫 상담을 기록해 보세요", ms: 4000 });
-              setScreen({ kind: "record", n: 0 });
+              finishOnboarding({ title: `학생 ${r.count}명을 등록했어요`, detail: linked ?? "이제 첫 상담을 기록해 보세요", ms: 4500 });
             } else {
               showToast({ title: `${r.year}학년도 학생 ${r.count}명을 등록했어요`, detail: linked ?? "학생 명부에서 확인할 수 있어요", ms: 5000 });
               setRosterYear(r.year);
@@ -311,7 +326,7 @@ function App() {
           }}
           onSkip={() => {
             void api.onboardingDone().catch(() => undefined);
-            setScreen({ kind: "record", n: 0 });
+            finishOnboarding({ title: "준비가 끝났어요", detail: "학생은 상담할 때 이름을 써서 바로 추가할 수 있어요", ms: 4500 });
           }}
           onClose={() => setScreen(screen.first ? { kind: "record", n: 0 } : { kind: "students" })}
         />
@@ -319,6 +334,7 @@ function App() {
       {screen.kind === "record" && (
         <RecordFlow
           key={screen.n}
+          intro={screen.intro}
           initialStudents={screen.students}
           onSaved={(s) => {
             setHighlight(s.recordIds);
@@ -484,6 +500,7 @@ function App() {
         />
       )}
       {upd && <UpdateDialog info={upd} onClose={() => setUpd(null)} />}
+      {ready && <Ready onDone={() => setReady(false)} />}
       {toast && (
         <div key={toast.seq} className="toast2" role="status">
           <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28">

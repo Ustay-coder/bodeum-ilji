@@ -15,16 +15,16 @@ export function Steps(props: { labels: string[]; current: number; label: string;
             {i > 0 && <li aria-hidden="true" className={`ln ${i <= props.current ? "on" : ""}`} />}
             <li className={state} aria-current={state === "cur" ? "step" : undefined}>
               {state === "done" && props.onGo ? (
-                <button type="button" className="dot2" onClick={() => props.onGo?.(i)} aria-label={`${i + 1}단계 ${name}로 돌아가기`}>
+                <button key="done" type="button" className="dot2" onClick={() => props.onGo?.(i)} aria-label={`${i + 1}단계 ${name}로 돌아가기`}>
                   {CHECK}
                 </button>
               ) : state === "cur" ? (
-                <span className="dot2">
+                <span key="cur" className="dot2">
                   <span className="num">{i + 1}</span>
                   <span className="nm">{name}</span>
                 </span>
               ) : (
-                <span className="dot2" aria-label={`${i + 1}단계 ${name}${state === "done" ? " 완료" : ""}`}>
+                <span key={state} className="dot2" aria-label={`${i + 1}단계 ${name}${state === "done" ? " 완료" : ""}`}>
                   {state === "done" ? CHECK : i + 1}
                 </span>
               )}

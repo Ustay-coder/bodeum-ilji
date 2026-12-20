@@ -46,6 +46,8 @@ export function RecordFlow(props: {
   onImportRecords?: () => void;
   /** 학생 이력에서 "이 학생 새 상담": 학생을 채우고 ② 분류부터 */
   initialStudents?: Student[];
+  /** 온보딩을 막 마쳤을 때: 준비 완료 막이 걷히며 윗줄·본문이 차례로 들어온다 (시안 S5Ready) */
+  intro?: boolean;
 }) {
   const [step, setStep] = useState(props.initialStudents?.length ? 1 : 0);
   const [dir, setDir] = useState<"fwd" | "bwd">("fwd");
@@ -164,6 +166,10 @@ export function RecordFlow(props: {
     }
   }
 
+  // 소개 모션은 처음 한 번만. 다른 단계로 갔다 돌아오면 다시 하지 않는다
+  const intro = useRef(!!props.intro);
+  if (step !== 0) intro.current = false;
+
   const right =
     step === 0 ? (
       <>
@@ -175,7 +181,7 @@ export function RecordFlow(props: {
     ) : null;
 
   return (
-    <div className="rec">
+    <div className={`rec ${intro.current ? "intro" : ""}`}>
       <header className="rec-top">
         <Wordmark />
         <Steps label="상담 기록 단계" labels={STEP_LABELS} current={step} onGo={go} />

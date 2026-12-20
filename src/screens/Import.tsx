@@ -7,6 +7,7 @@ import { Steps } from "../components/Steps";
 import { StepFrame } from "./record/Record";
 import { HOWTO_SCENE } from "./onboarding/howto";
 import "./onboarding/howto.css";
+import { LEAVE_MS, reducedMotion } from "./onboarding/motion";
 
 const LABELS = ["명부", "열 확인", "등록"];
 
@@ -29,10 +30,25 @@ export function Import(props: {
   const [dir, setDir] = useState<"fwd" | "bwd">("fwd");
   const [opened, setOpened] = useState<Opened | null>(null);
   const [mapping, setMapping] = useState<Mapping | null>(null);
+  // 단계 사이: 지금 화면이 0.2초 동안 나간 뒤 다음 화면이 들어온다 (시안 "설계 · 화면 전환")
+  const [leaving, setLeaving] = useState<"fwd" | "bwd" | null>(null);
+  const leaveTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
 
   const go = (to: number) => {
-    setDir(to >= step ? "fwd" : "bwd");
-    setStep(to);
+    const d = to >= step ? "fwd" : "bwd";
+    window.clearTimeout(leaveTimer.current);
+    if (reducedMotion()) {
+      setDir(d);
+      setStep(to);
+      return;
+    }
+    setLeaving(d);
+    leaveTimer.current = window.setTimeout(() => {
+      setLeaving(null);
+      setDir(d);
+      setStep(to);
+    }, LEAVE_MS);
   };
 
   async function close() {
@@ -41,9 +57,9 @@ export function Import(props: {
   }
 
   return (
-    <div className="rec">
+    <div className={`rec onb ${leaving ? `leave-${leaving}` : ""}`}>
       <header className="rec-top">
-        <Wordmark />
+        <Wordmark fly={props.first} />
         <Steps label="명부 가져오기 단계" labels={LABELS} current={step} width={300} onGo={(i) => go(i)} />
         <div className="right">
           {props.first ? <span>{step + 1} / 3</span> : <button type="button" onClick={close}>닫기</button>}
@@ -92,15 +108,34 @@ function UploadStep(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
+  // 파일을 놓으면: 파일 이름 카드가 내려앉고 읽는 줄이 지나간 뒤 찾은 열 꼬리표가 하나씩 튀어나온다
+  const [reading, setReading] = useState<string | null>(null);
+  const [found, setFound] = useState<Opened | null>(null);
+  const opened = useRef(props.onOpened);
+  opened.current = props.onOpened;
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   async function load(path: string) {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     setError(null);
+    setReading(path.split(/[\\/]/).pop() || path);
+    const t0 = performance.now();
     try {
-      props.onOpened(await api.importOpen(path));
+      const o = await api.importOpen(path);
+      if (reducedMotion()) return opened.current(o);
+      // 읽는 모습이 한 번은 보이게(0.7초), 찾은 열을 보여 준 뒤(1.3초) 다음 단계로
+      const wait = Math.max(0, 700 - (performance.now() - t0));
+      timer.current = window.setTimeout(() => {
+        setFound(o);
+        timer.current = window.setTimeout(() => opened.current(o), 1300);
+      }, wait);
     } catch (e) {
+      setReading(null);
+      busyRef.current = false;
+      setBusy(false);
       setError(
         isAppError(e) && e.code === "FILE_ENCRYPTED"
           ? "암호가 걸린 파일이에요. 엑셀에서 파일 › 정보 › 통합 문서 보호 › 암호 설정에서 암호를 지우고 저장한 뒤 다시 올려 주세요."
@@ -108,9 +143,6 @@ function UploadStep(props: {
             ? "이 파일을 읽을 수 없어요. 명부 엑셀(xlsx, xls) 파일인지 확인해 주세요."
             : "파일을 여는 중 문제가 생겼어요. 다시 시도해 주세요.",
       );
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
     }
   }
 
@@ -165,10 +197,16 @@ function UploadStep(props: {
         ) : undefined
       }
     >
-      <button type="button" className={`drop ${over ? "over" : ""}`} onClick={pick} disabled={busy} autoFocus>
-        <span className="howto" aria-hidden="true" dangerouslySetInnerHTML={{ __html: HOWTO_SCENE }} />
-        <b>{busy ? "파일을 읽고 있어요" : "나이스 명부 엑셀을 끌어다 놓으세요"}</b>
-        <span className="sub">또는 눌러서 고르기 · .xlsx .xls</span>
+      <button type="button" className={`drop ${over ? "over" : ""} ${reading ? "reading" : ""}`} onClick={pick} disabled={busy} autoFocus>
+        {reading ? (
+          <Reading name={reading} found={found} />
+        ) : (
+          <>
+            <span className="howto" aria-hidden="true" dangerouslySetInnerHTML={{ __html: HOWTO_SCENE }} />
+            <b>나이스 명부 엑셀을 끌어다 놓으세요</b>
+            <span className="sub">또는 눌러서 고르기 · .xlsx .xls</span>
+          </>
+        )}
       </button>
       {error && (
         <p className="alert" role="alert" style={{ marginTop: 12 }}>
@@ -180,7 +218,44 @@ function UploadStep(props: {
   );
 }
 
-// ---------- ② 이름 열 ----------
+/** 명부를 읽는 동안·다 읽은 뒤 업로드 칸 안의 모습 */
+function Reading(props: { name: string; found: Opened | null }) {
+  const f = props.found;
+  const fields = f ? FIELDS.filter((x) => f.suggested[x.key] !== null) : [];
+  return (
+    <span className="rd" role="status" aria-live="polite">
+      <span className={`rd-file ${f ? "ok" : ""}`}>
+        <svg aria-hidden="true" width="20" height="24" viewBox="0 0 14 16" fill="none">
+          <path d="M2 1h7l4 4v9a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z" fill="#FFFFFF" stroke="#5548A8" strokeWidth="1.3" />
+          <path d="M4 8h6M4 11h6" stroke="#5548A8" strokeWidth="1.1" />
+        </svg>
+        <span className="rd-name">{props.name}</span>
+        {f && <span className="rd-rows">{f.row_count}줄</span>}
+        {!f && <span className="rd-scan" aria-hidden="true" />}
+      </span>
+      {f ? (
+        <>
+          <b className="rd-done">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 28 28">
+              <circle cx="14" cy="14" r="14" fill="#5548A8" />
+              <path className="rd-tick" d="M8 14.5l4 4 8-9" fill="none" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            열 {fields.length}개를 찾았어요
+          </b>
+          <span className="rd-tags">
+            {fields.map((x, i) => (
+              <span key={x.key} style={{ animationDelay: `${0.15 + i * 0.08}s` }}>
+                {x.label}
+              </span>
+            ))}
+          </span>
+        </>
+      ) : (
+        <b>파일을 읽고 있어요</b>
+      )}
+    </span>
+  );
+}
 
 // ---------- ② 열 확인 ----------
 
@@ -254,10 +329,10 @@ function MapStep(props: {
           {opened.file_name} · {opened.row_count}줄
         </div>
         <div className="cols" style={{ gridTemplateColumns: `repeat(${opened.columns.length}, minmax(108px, 1fr))` }}>
-          {opened.columns.map((c) => {
+          {opened.columns.map((c, ci) => {
             const f = fieldOf(c.index);
             return (
-              <div key={c.index} className={`col ${f ? "" : "unused"}`}>
+              <div key={c.index} className={`col ${f ? "" : "unused"}`} style={{ "--i": ci } as React.CSSProperties}>
                 <select
                   className={f ? "" : "off"}
                   value={f}
@@ -275,7 +350,7 @@ function MapStep(props: {
                   {c.letter}열{c.header ? ` · ${c.header}` : ""}
                 </span>
                 {Array.from({ length: rows }, (_, i) => (
-                  <span key={i} className="cell">
+                  <span key={i} className="cell" style={{ "--r": i } as React.CSSProperties}>
                     {c.samples[i] ?? ""}
                   </span>
                 ))}
@@ -316,7 +391,7 @@ function useCountUp(target: number | null, delay = 0, ms = 900): number {
 function GradeCount(props: { label: string; n: number | null; delay: number }) {
   const v = useCountUp(props.n, props.delay);
   return (
-    <div>
+    <div className="gcell" style={{ animationDelay: `${props.delay}ms` }}>
       <span className="gl">{props.label}</span>
       <span className="gv">
         {v}
