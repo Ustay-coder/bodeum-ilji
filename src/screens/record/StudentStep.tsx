@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { api, currentSchoolYear, isAppError, seatLabel, sexLabel, type Draft, type Sex, type Student } from "../../api";
+import { api, currentSchoolYear, isAppError, seatLabel, sexLabel, type ClassCount, type Draft, type Sex, type Student } from "../../api";
 import { Kbd } from "../../components/Brand";
 import { StepFrame, StudentChips, type Form } from "./Record";
 
@@ -53,6 +53,11 @@ export function StudentStep(props: {
   const [draftError, setDraftError] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
+  const [classes, setClasses] = useState<ClassCount[] | null>(null);
+
+  useEffect(() => {
+    api.classList(currentSchoolYear()).then(setClasses).catch(() => setClasses([]));
+  }, []);
   useEffect(() => {
     api.draftGet().then(setDraft).catch(() => undefined);
   }, []);
@@ -173,7 +178,9 @@ export function StudentStep(props: {
           spellCheck={false}
         />
       </label>
-      {(list.length > 0 || canAdd) && (
+      {!q.trim() && classes && classes.length > 0 ? (
+        <ClassPicker classes={classes} chosen={chosen} onPick={(st, adv) => pick(st, adv)} />
+      ) : (list.length > 0 || canAdd) && (
         <div className="results" id="student-results" role="listbox" aria-label="찾은 학생">
           {list.length > 0 && <div className="rh">{q.trim() ? `찾은 학생 ${list.length}명` : "최근 상담한 학생"}</div>}
           {list.map((s, i) => (
@@ -237,6 +244,100 @@ export function StudentStep(props: {
         <span><Kbd>Shift+Enter</Kbd> 여러 명 함께</span>
       </p>
     </StepFrame>
+  );
+}
+
+const LAST_CLASS = "bodeum.lastClass";
+
+/** 반에서 고르기: 학년·반을 내용 폭 알약으로 고르면(고를 것이 하나뿐인 줄은 숨김, 12-20 김지안 "버튼처럼 보이는데 눌러도 아무 일 없음") 그 반 학생이 번호순으로 (FR-B03). 마지막에 고른 반이 먼저 */
+function ClassPicker(props: { classes: ClassCount[]; chosen: Set<number>; onPick: (s: Student, advance: boolean) => void }) {
+  const grades = [...new Set(props.classes.map((c) => c.grade))];
+  const saved = (() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(LAST_CLASS) ?? "null") as [number, number] | null;
+      return v && props.classes.some((c) => c.grade === v[0] && c.class_no === v[1]) ? v : null;
+    } catch {
+      return null;
+    }
+  })();
+  const [grade, setGrade] = useState<number>(saved?.[0] ?? grades[0]);
+  const inGrade = props.classes.filter((c) => c.grade === grade);
+  const [classNo, setClassNo] = useState<number>(saved?.[1] ?? inGrade[0]?.class_no ?? 1);
+  const [list, setList] = useState<Student[] | null>(null);
+  const cur = inGrade.find((c) => c.class_no === classNo) ?? inGrade[0];
+
+  useEffect(() => {
+    if (!cur) return;
+    let alive = true;
+    setList(null);
+    localStorage.setItem(LAST_CLASS, JSON.stringify([cur.grade, cur.class_no]));
+    api
+      .classStudents(currentSchoolYear(), cur.grade, cur.class_no)
+      .then((r) => alive && setList(r))
+      .catch(() => alive && setList([]));
+    return () => {
+      alive = false;
+    };
+  }, [cur?.grade, cur?.class_no]);
+
+  const rows = Math.max(7, Math.ceil((list?.length ?? 0) / 4));
+  return (
+    <div className="classcard">
+      <div className="cpick" hidden={grades.length < 2 && inGrade.length < 2}>
+        {grades.length > 1 && (
+        <div className="segrow">
+          <span className="sl" id="cp-g">학년</span>
+          <span className="segs" role="radiogroup" aria-labelledby="cp-g">
+            {grades.map((g) => (
+              <button
+                key={g}
+                type="button"
+                role="radio"
+                aria-checked={g === grade}
+                onClick={() => {
+                  setGrade(g);
+                  setClassNo(props.classes.find((c) => c.grade === g)?.class_no ?? 1);
+                }}
+              >
+                {g}학년
+              </button>
+            ))}
+          </span>
+        </div>
+        )}
+        {inGrade.length > 1 && (
+        <div className="segrow">
+          <span className="sl" id="cp-c">반</span>
+          <span className="segs" role="radiogroup" aria-labelledby="cp-c">
+            {inGrade.map((c) => (
+              <button key={c.class_no} type="button" role="radio" aria-checked={c.class_no === cur?.class_no} onClick={() => setClassNo(c.class_no)}>
+                {c.class_no}반
+              </button>
+            ))}
+          </span>
+        </div>
+        )}
+      </div>
+      {cur && (
+        <div className="cmeta">
+          {cur.grade}학년 {cur.class_no}반 · {cur.count}명 · 번호순
+        </div>
+      )}
+      <div className="cgrid" role="listbox" aria-label={cur ? `${cur.grade}학년 ${cur.class_no}반 학생` : "학생"} style={{ gridTemplateRows: `repeat(${rows}, 36px)` }}>
+        {(list ?? []).map((st) => (
+          <button
+            key={st.id}
+            type="button"
+            role="option"
+            aria-selected={props.chosen.has(st.id)}
+            onClick={(e) => props.onPick(st, !e.shiftKey)}
+          >
+            <span className="no">{st.number ?? ""}</span>
+            <span className="nm">{st.name}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
