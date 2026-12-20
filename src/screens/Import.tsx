@@ -15,8 +15,8 @@ const LABELS = ["명부", "열 확인", "등록"];
 export type Registered = { count: number; linked: number; year: number; names: string[] };
 
 /**
- * UI-07 학생 명부 가져오기 (UI 시안 01~03): ① 명부 올리기 → ② 이름 열 → ③ 등록 (FR-B03, FR-B06).
- * 학생은 이름만 받는다 (12-19 김지안). 학년·반·번호·성별 열은 읽지 않는다.
+ * UI-07 학생 명부 가져오기 (UI 시안 01~03): ① 명부 올리기 → ② 열 확인 → ③ 등록 (FR-B03, FR-B06).
+ * 이름 열은 꼭, 학년·반·번호·성별 열은 있으면 읽는다 (12-19 다시 넣음).
  * 사이드바 없는 단계 화면. 학년도는 오늘 날짜로 정하고 12·1·2월에만 새 학년도 명부인지 묻는다.
  */
 export function Import(props: {
