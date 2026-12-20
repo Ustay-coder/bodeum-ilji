@@ -401,7 +401,6 @@ function AddStudent(props: { query: string; onCancel: () => void; onAdded: (s: S
           aria-label="이름"
           onChange={(e) => setName(e.target.value)}
         />
-        <span className="tagnew">새 학생</span>
       </div>
       <div className="ag">
         <div className="agrow">
@@ -434,7 +433,7 @@ function AddStudent(props: { query: string; onCancel: () => void; onAdded: (s: S
             </div>
           </div>
         </div>
-        <p className="aghelp">명부에 없어서 새로 추가해요. 학년·반·번호·성별은 모르면 비워 두고 나중에 채워도 돼요.</p>
+        <p className="aghelp">학년·반·번호·성별은 모르면 비워 두고 나중에 채워도 돼요.</p>
       </div>
       <div className="ab">
         {error && (
