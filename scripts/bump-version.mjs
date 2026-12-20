@@ -22,5 +22,5 @@ const edit = (p, f) => {
 edit("package.json", (s) => s.replace(/("version":\s*")[^"]+(")/, `$1${v}$2`));
 edit("package-lock.json", (s) => s.replace(/^(\{\s*"name":\s*"bodeum-ilji",\s*"version":\s*")[^"]+(")/, `$1${v}$2`).replace(/("packages":\s*\{\s*"":\s*\{\s*"name":\s*"bodeum-ilji",\s*"version":\s*")[^"]+(")/, `$1${v}$2`));
 edit("src-tauri/tauri.conf.json", (s) => s.replace(/("version":\s*")[^"]+(")/, `$1${v}$2`));
-edit("src-tauri/Cargo.toml", (s) => s.replace(/(\[package\][^[]*?\nversion\s*=\s*")[^"]+(")/, `$1${v}$2`));
-edit("src-tauri/Cargo.lock", (s) => s.replace(/(name = "bodeum-ilji"\nversion = ")[^"]+(")/, `$1${v}$2`));
+edit("src-tauri/Cargo.toml", (s) => s.replace(/(\[package\][^[]*?\r?\nversion\s*=\s*")[^"]+(")/, `$1${v}$2`));
+edit("src-tauri/Cargo.lock", (s) => s.replace(/(name = "bodeum-ilji"\r?\nversion = ")[^"]+(")/, `$1${v}$2`));

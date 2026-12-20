@@ -9,8 +9,8 @@ const found = {
   "tauri.conf.json": conf.version,
   "package.json": JSON.parse(read("package.json")).version,
   "package-lock.json": JSON.parse(read("package-lock.json")).version,
-  "Cargo.toml": read("src-tauri/Cargo.toml").match(/\[package\][^[]*?\nversion\s*=\s*"([^"]+)"/)?.[1],
-  "Cargo.lock": read("src-tauri/Cargo.lock").match(/name = "bodeum-ilji"\nversion = "([^"]+)"/)?.[1],
+  "Cargo.toml": read("src-tauri/Cargo.toml").match(/\[package\][^[]*?\r?\nversion\s*=\s*"([^"]+)"/)?.[1],
+  "Cargo.lock": read("src-tauri/Cargo.lock").match(/name = "bodeum-ilji"\r?\nversion = "([^"]+)"/)?.[1],
 };
 const vs = new Set(Object.values(found));
 if (vs.size !== 1) {
