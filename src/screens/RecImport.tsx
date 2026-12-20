@@ -188,8 +188,8 @@ function RecConfirm(props: {
       {plan && (
         <div className="sumcard tight">
           {plan.from !== null && plan.to !== null && <SumRow label="기간" n="" sub={`${dot(plan.from)} ~ ${dot(plan.to)}`} />}
-          <SumRow label="명부 학생과 이어요" n={plan.linked.toLocaleString()} unit="건" sub="그 날짜 학년도 명부에서 학년·반·번호·이름으로 찾아요" />
-          <SumRow label="새 학생" n={plan.new_students.toLocaleString()} unit="명" sub="명부에 없는 이름은 새 학생으로 넣어요" />
+          <SumRow label="명부 학생과 이어요" n={plan.linked} unit="건" sub="그 날짜 학년도 명부에서 학년·반·번호·이름으로 찾아요" />
+          <SumRow label="새 학생" n={plan.new_students} unit="명" sub="명부에 없는 이름은 새 학생으로 넣어요" />
           {plan.new_categories.length > 0 && (
             <SumRow label="새 분류" n={plan.new_categories.length} unit="개" sub={names(plan.new_categories)}>
               {seg(addCat, setAddCat, "분류에 추가", "새 분류")}
@@ -221,7 +221,7 @@ function RecConfirm(props: {
               )}
             </SumRow>
           )}
-          <SumRow label="이미 있는 기록" n={plan.duplicates.toLocaleString()} unit="건" tone="muted" sub="같은 일시·학생·주호소는 한 번만 들어가요" />
+          <SumRow label="이미 있는 기록" n={plan.duplicates} unit="건" tone="muted" sub="같은 일시·학생·주호소는 한 번만 들어가요" />
         </div>
       )}
       {plan && plan.total === 0 && (

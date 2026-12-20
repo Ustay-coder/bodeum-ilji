@@ -1318,3 +1318,23 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
   .dayh .today { animation: none; }
   .emptycard.rise { animation-name: fadeOnly; }
 }
+
+/* ===== 약품 현황 몰입 모션 (12-20 김지안 "몰입감"). 수량을 보고 고치는 일터라 무엇도 기다리지 않는다 =====
+   합계·다 쓴 약품 수는 옛 값에서 새 값으로 0.36초. 보유 수량 아래 2px 재고 막대(보유 ÷ 구입)는 처음·쪽 넘길 때 0에서 참 (0.4초 안)
+   검색: 자리가 바뀐 줄이 차례로 떠오르고 찾은 약품명이 한 번 빛남. 쪽 넘김: 새 쪽 줄이 넘긴 쪽에서 24px 미끄러져 들어옴
+   저장: 패널은 밀려나며 닫히고 그 줄이 있는 쪽이 열림. 새 줄은 내려앉으며 연보라 빛, 고친 줄은 바뀐 칸만 빛나고 숫자는 세어 감
+   지우기: 그 줄이 제자리에서 접힘. 엑셀 가져오기 뒤: 가져온 줄이 차례로 내려앉고 약품 수가 가져오기 전 수에서 세어 감 (listMotion) */
+.mrow .c-num.have { position: relative; overflow: visible; }
+.gauge { position: absolute; right: 0; bottom: -3px; width: 56px; height: 2px; border-radius: 1px; background: #eeecf8; overflow: hidden; }
+.gauge i { display: block; height: 100%; border-radius: 1px; background: var(--accent); transform-origin: left; transition: width .36s var(--ease); }
+/* 찾은 말 빛이 칸 밖으로 잘리지 않게 4px 여유 (자리·폭은 그대로) */
+.mrow .c-name { width: 268px; padding: 4px; margin: -4px; }
+
+/* 엑셀 가져오기 ② (약품·기존 기록 공통 SheetImport): 열 꼬리표가 차례로 붙고, 꼭 필요한 열을 연보라 빛이 위에서 아래로 한 번 훑는다. 칸 글자는 바로 */
+.sheet.found .col select { animation: tagdrop .42s cubic-bezier(.34,1.45,.64,1) calc(.1s + var(--i, 0) * .05s) both; }
+.sheet.found .col.spot .cell { animation: spot .8s ease-in-out calc(.5s + var(--r, -1) * .09s) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gauge i { transition: none; }
+  .sheet.found .col select, .sheet.found .col.spot .cell { animation: none !important; }
+}

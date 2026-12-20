@@ -24,7 +24,8 @@ export function useCountUp(target: number | null, delay = 0, ms = 900): number {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [target, delay, ms]);
-  return v;
+  // 움직임 줄이기면 그리는 첫 프레임부터 목표 값
+  return target !== null && reducedMotion() ? target : v;
 }
 
 /** 00 시작 → 01 명부: 시작 화면의 큰 로고 자리를 적어 두면 다음 화면 워드마크 로고가 거기서 날아와 앉는다 */

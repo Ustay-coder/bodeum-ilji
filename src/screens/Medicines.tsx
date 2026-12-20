@@ -1,11 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api, isAppError, type Medicine, type MedicineInput } from "../api";
 import { Kbd, PENCIL } from "../components/Brand";
 import { ConfirmDialog, EmptyCard, SEARCH, SidePanel, useEsc, type ShowToast } from "../components/Ui";
 import { md } from "../time";
+import { Mark } from "./Logs";
+import { Count, enterRows, fillGauges, flashCells, foldAway, landRow, pulseMarks, slideRows } from "./listMotion";
+import { reducedMotion } from "./onboarding/motion";
 
 const PAGE = 10;
+const ROW = ".mrow[data-id]";
+/** 고친 칸을 찾는 자리 */
+const CELL: Record<keyof MedicineInput, string> = { name: ".c-name", unit: ".c-unit", purchased: ".c-num.sub", on_hand: ".c-num.have", memo: ".c-memo" };
+
+/** 다시 읽은 목록에서 보여 주고 빛낼 줄: 저장한 약품 하나(changed는 고친 칸, 새로 넣었으면 null) 또는 엑셀로 가져온 약품들 */
+type Landing = { ids: number[]; changed: (keyof MedicineInput)[] | null };
 
 export const PILL_ICON = (
   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5548A8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -31,6 +40,8 @@ export function Medicines(props: {
   /** 오른쪽 위 메뉴의 "한 가지 추가" */
   adding: boolean;
   onAddingDone: () => void;
+  /** 엑셀로 막 가져왔으면 그 결과. 처음 그릴 때 가져온 줄을 빛낸다 */
+  imported?: { created: number; updated: number } | null;
 }) {
   const [list, setList] = useState<Medicine[] | null>(null);
   const [error, setError] = useState(false);
@@ -55,6 +66,64 @@ export function Medicines(props: {
   const rows = shown.slice(cur * PAGE, cur * PAGE + PAGE);
   const out = (list ?? []).filter((m) => m.on_hand === 0).length;
   const last = (list ?? []).reduce((a, m) => Math.max(a, m.updated_at), 0);
+  const word = q.trim();
+
+  const table = useRef<HTMLDivElement>(null);
+  const landing = useRef<Landing | null>(null);
+  /** 앞에 그린 목록·줄 순서·검색어·쪽 */
+  const drawn = useRef<{ list: Medicine[]; ids: number[]; q: string; cur: number } | null>(null);
+  const pulse = useRef(0);
+  useEffect(() => () => window.clearTimeout(pulse.current), []);
+
+  // 그린 뒤 그리기 전에: 결과는 이미 바뀌었고 움직임만 얹는다. 보이는 10줄만 본다
+  useLayoutEffect(() => {
+    const root = table.current;
+    if (!list || !root) return;
+    const before = drawn.current;
+    if (!before && props.imported && props.imported.created + props.imported.updated > 0) {
+      // 엑셀로 가져온 약품은 한 번에 같은 시각으로 들어간다 (medicines.rs commit)
+      landing.current = { ids: list.filter((m) => m.updated_at === last).map((m) => m.id), changed: null };
+    }
+    const k = before?.list === list ? null : landing.current;
+    const ids = new Set(k?.ids);
+    if (k) {
+      // 그 약품이 다른 쪽에 있으면 그 쪽을 연다 (그리기 전에 다시 그림)
+      const i = shown.findIndex((m) => ids.has(m.id));
+      if (i >= 0 && Math.floor(i / PAGE) !== cur) return setPage(Math.floor(i / PAGE));
+      landing.current = null;
+    }
+    drawn.current = { list, ids: rows.map((m) => m.id), q, cur };
+    const all = [...root.querySelectorAll<HTMLElement>(ROW)];
+    const mine = all.filter((el) => ids.has(Number(el.dataset.id)));
+    const paged = !before || (before.q === q && before.cur !== cur);
+    if (before && before.q !== q) {
+      // 검색 결과: 자리가 바뀐 줄이 차례로 떠오르고, 0.25초 쉬면 찾은 말이 한 번 빛난다
+      enterRows(root, before.ids, ROW);
+      window.clearTimeout(pulse.current);
+      if (word) pulse.current = window.setTimeout(() => table.current && pulseMarks(table.current), 250);
+    } else if (paged) {
+      // 처음 그릴 때·쪽을 넘길 때: 재고 막대가 0에서 차고, 넘긴 쪽이면 줄이 그쪽에서 들어온다
+      if (before) slideRows(all.filter((el) => !mine.includes(el)), cur > before.cur ? 24 : -24);
+      fillGauges(root.querySelectorAll<HTMLElement>(".gauge i"));
+    }
+    const one = mine.length === 1 ? mine[0] : null;
+    if (one) {
+      const r = one.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > window.innerHeight) one.scrollIntoView({ block: "nearest" });
+      // 제자리에서 고친 줄: 바뀐 칸만 빛나고 숫자는 옛 값에서 세어 간다(Count). 바뀐 게 없으면 줄이 빛만
+      if (k?.changed && before?.cur === cur && before.ids.indexOf(Number(one.dataset.id)) === all.indexOf(one)) {
+        if (k.changed.length) flashCells(k.changed.map((f) => one.querySelector<HTMLElement>(CELL[f])).filter((x) => x !== null));
+        else landRow(one, 0, false);
+        return;
+      }
+    }
+    // 새 줄·자리를 옮긴 줄·가져온 줄: 내려앉으며 빛난다 (여러 줄이면 0.03초 간격, 10번째부터는 함께)
+    mine.forEach((el, j) => {
+      landRow(el, Math.min(j, 9) * 30);
+      if (!paged) fillGauges(el.querySelectorAll<HTMLElement>(".gauge i"));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, q, cur]);
 
   async function exportXlsx() {
     const path = await save({ defaultPath: "약품현황.xlsx", filters: [{ name: "엑셀", extensions: ["xlsx"] }] }).catch(() => null);
@@ -81,13 +150,18 @@ export function Medicines(props: {
   return (
     <>
       <h1 className="h1">약품 현황</h1>
-      {list && list.length === 0 ? (
+      {list === null ? null : list.length === 0 ? (
         <EmptyCard icon={PILL_ICON} title="아직 약품이 없어요" sub="오른쪽 위 ‘약품 추가’에서 한 가지씩 넣거나, 엑셀 목록을 한꺼번에 가져올 수 있어요" />
       ) : (
         <>
           <div className="msum">
             <span>
-              약품 <b>{list?.length ?? 0}</b>가지
+              약품{" "}
+              <b>
+                {/* 가져온 뒤 처음 그릴 때는 가져오기 전 수에서 세어 간다 */}
+                <Count n={list.length} from={!drawn.current && props.imported ? Math.max(0, list.length - props.imported.created) : undefined} />
+              </b>
+              가지
             </span>
             {out > 0 && (
               <>
@@ -95,7 +169,10 @@ export function Medicines(props: {
                   ·
                 </span>
                 <span>
-                  다 쓴 약품 <b className="warn">{out}</b>
+                  다 쓴 약품{" "}
+                  <b className="warn">
+                    <Count n={out} from={drawn.current ? 0 : out} />
+                  </b>
                 </span>
               </>
             )}
@@ -133,7 +210,7 @@ export function Medicines(props: {
               </button>
             </span>
           </div>
-          <div className="mtable" role="table" aria-label="약품 현황">
+          <div className="mtable" role="table" aria-label="약품 현황" ref={table}>
             <div className="mrow mhead" role="row">
               <span role="columnheader" className="c-name">약품명</span>
               <span role="columnheader" className="c-unit">단위</span>
@@ -147,14 +224,27 @@ export function Medicines(props: {
                 key={m.id}
                 type="button"
                 role="row"
+                data-id={m.id}
                 className={`mrow ${editing?.id === m.id ? "sel" : ""}`}
                 onClick={() => setEditing(m)}
                 aria-label={`${m.name} 고치기`}
               >
-                <span role="cell" className="c-name">{m.name}</span>
+                <span role="cell" className="c-name">
+                  <Mark text={m.name} word={word} />
+                </span>
                 <span role="cell" className="c-unit">{m.unit}</span>
-                <span role="cell" className="c-num sub">{m.purchased.toLocaleString()}</span>
-                <span role="cell" className={`c-num have ${m.on_hand === 0 ? "warn" : ""}`}>{m.on_hand.toLocaleString()}</span>
+                <span role="cell" className="c-num sub">
+                  <Count n={m.purchased} comma />
+                </span>
+                <span role="cell" className={`c-num have ${m.on_hand === 0 ? "warn" : ""}`}>
+                  <Count n={m.on_hand} comma />
+                  {/* 재고 막대: 보유 ÷ 구입. 구입 수량이 없으면 막대도 없음 */}
+                  {m.purchased > 0 && (
+                    <span className="gauge" aria-hidden="true">
+                      <i style={{ width: `${Math.min(100, (m.on_hand / m.purchased) * 100)}%` }} />
+                    </span>
+                  )}
+                </span>
                 <span role="cell" className="c-memo">{m.memo}</span>
                 <span className="c-tool" aria-hidden="true">
                   {PENCIL}
@@ -197,13 +287,16 @@ export function Medicines(props: {
           med={editing}
           onClose={closePanel}
           onSaved={(m, created) => {
+            const old = editing;
+            landing.current = { ids: [m.id], changed: created || !old ? null : (Object.keys(CELL) as (keyof MedicineInput)[]).filter((f) => old[f] !== m[f]) };
             closePanel();
             setN((k) => k + 1);
             props.toast({ title: created ? `${m.name}을(를) 넣었어요` : `${m.name}을(를) 고쳤어요`, ms: 2500 });
           }}
           onDeleted={(m) => {
             closePanel();
-            setN((k) => k + 1);
+            // 지운 줄이 제자리에서 접힌 뒤 다시 읽는다 (되돌리기는 없음)
+            foldAway(table.current?.querySelector<HTMLElement>(`.mrow[data-id="${m.id}"]`), () => setN((k) => k + 1));
             props.toast({ title: `${m.name}을(를) 지웠어요`, ms: 2500 });
           }}
         />
@@ -387,12 +480,16 @@ function MedicinePanel(props: {
 
 function QtyField(props: { label: string; value: string; onChange: (v: string) => void; hint?: string }) {
   const n = qty(props.value);
-  const set = (v: number) => props.onChange(String(Math.max(0, Math.min(999999, v))));
+  const set = (v: number, el: HTMLElement) => {
+    props.onChange(String(Math.max(0, Math.min(999999, v))));
+    // 누른 단추가 0.15초 톡 눌렸다 돌아온다 (값은 이미 바뀜)
+    if (!reducedMotion()) el.animate([{ transform: "scale(.9)" }, { transform: "none" }], { duration: 150, easing: "ease-out" });
+  };
   return (
     <div className="sfield">
       <span className="sl">{props.label}</span>
       <span className="qty">
-        <button type="button" aria-label={`${props.label} 하나 빼기`} disabled={n <= 0} onClick={() => set(n - 1)}>
+        <button type="button" aria-label={`${props.label} 하나 빼기`} disabled={n <= 0} onClick={(e) => set(n - 1, e.currentTarget)}>
           −
         </button>
         <input
@@ -403,7 +500,7 @@ function QtyField(props: { label: string; value: string; onChange: (v: string) =
           value={props.value}
           onChange={(e) => props.onChange(e.target.value.replace(/\D/g, ""))}
         />
-        <button type="button" aria-label={`${props.label} 하나 더하기`} onClick={() => set(n + 1)}>
+        <button type="button" aria-label={`${props.label} 하나 더하기`} onClick={(e) => set(n + 1, e.currentTarget)}>
           +
         </button>
         {props.hint && <span className="qhint">{props.hint}</span>}

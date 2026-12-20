@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api, type MedField, type MedPlan, type SheetOpened } from "../api";
 import { Wordmark } from "../components/Brand";
 import { Steps } from "../components/Steps";
+import { useCountUp } from "./onboarding/motion";
+import { play, snapshot, type Leaving } from "./record/motion";
 import { StepFrame } from "./record/Record";
 import { FileStep, MapColumns, SumRow } from "./SheetImport";
 
@@ -25,10 +27,19 @@ export function MedImport(props: { onClose: () => void; onDone: (r: { created: n
   const [mapping, setMapping] = useState<Record<MedField, number | null> | null>(null);
   const [tplMsg, setTplMsg] = useState<string | null>(null);
 
+  const root = useRef<HTMLDivElement>(null);
+  const leaving = useRef<Leaving | null>(null);
   const go = (to: number) => {
+    // 나가는 단계는 복사본이 0.2초 동안 밀려나며 사라진다 (새 단계는 기다리지 않음, 상담 기록과 같음)
+    if (to !== step) leaving.current = snapshot(root.current, step, to);
     setDir(to >= step ? "fwd" : "bwd");
     setStep(to);
   };
+  useLayoutEffect(() => {
+    const l = leaving.current;
+    leaving.current = null;
+    if (l && root.current) play(root.current, l);
+  }, [step]);
   async function close() {
     await api.medImportCancel().catch(() => undefined);
     props.onClose();
@@ -43,7 +54,7 @@ export function MedImport(props: { onClose: () => void; onDone: (r: { created: n
   }
 
   return (
-    <div className="rec">
+    <div className="rec" ref={root}>
       <header className="rec-top">
         <Wordmark />
         <Steps label="약품 가져오기 단계" labels={["파일", "열 확인", "가져오기"]} current={step} width={300} onGo={(i) => go(i)} />
@@ -140,13 +151,14 @@ function MedConfirm(props: {
   }, []);
 
   const n = plan ? plan.fresh + plan.existing : 0;
+  const shownN = useCountUp(plan ? n : null, 0, 600);
   return (
     <StepFrame
       dir={props.dir}
       title={
         plan ? (
           <>
-            약품 <span className="num">{n}</span>가지를 가져올게요
+            약품 <span className="num">{shownN}</span>가지를 가져올게요
           </>
         ) : (
           "약품을 세고 있어요"

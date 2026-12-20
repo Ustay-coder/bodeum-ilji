@@ -69,6 +69,11 @@ function App() {
   const [medMenu, setMedMenu] = useState(false);
   const [medAdding, setMedAdding] = useState(false);
   const [medReload, setMedReload] = useState(0);
+  // 엑셀로 가져온 뒤 약품 현황을 처음 그릴 때 가져온 줄을 빛낸다. 다른 화면으로 가면 잊는다
+  const [medImported, setMedImported] = useState<{ created: number; updated: number } | null>(null);
+  useEffect(() => {
+    if (screen.kind !== "medicines") setMedImported(null);
+  }, [screen.kind]);
   const [bk, setBk] = useState<BackupStatus | null>(null);
   const [bkDlg, setBkDlg] = useState(false);
   const [upd, setUpd] = useState<UpdateInfo | null>(null);
@@ -243,7 +248,9 @@ function App() {
           />
         );
       case "medicines":
-        return <Medicines toast={showToast} reload={medReload} adding={medAdding} onAddingDone={() => setMedAdding(false)} />;
+        return (
+          <Medicines toast={showToast} reload={medReload} adding={medAdding} onAddingDone={() => setMedAdding(false)} imported={medImported} />
+        );
       case "trash":
         return <Trash toast={showToast} />;
       case "lookups":
@@ -415,6 +422,7 @@ function App() {
           onClose={() => setScreen({ kind: "medicines" })}
           onDone={(r) => {
             setMedReload((k) => k + 1);
+            setMedImported(r);
             showToast({
               title: `약품 ${r.created + r.updated}가지를 가져왔어요`,
               detail: r.updated ? `새 약품 ${r.created} · 수량을 바꾼 약품 ${r.updated}` : undefined,

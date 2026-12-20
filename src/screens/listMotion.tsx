@@ -1,4 +1,4 @@
-// 일지 목록 몰입 모션 (12-20 김지안 "100배 더 몰입감"). 매일 훑고 거르는 화면이라 무엇도 기다리게 하지 않는다:
+// 일지 목록·약품 현황 몰입 모션 (12-20 김지안 "100배 더 몰입감"). 매일 훑고 거르는 화면이라 무엇도 기다리게 하지 않는다:
 // 결과는 바로 그려지고 움직임은 그 위에만 얹힌다. 화면에 보이는 줄만 움직이고 목록 전체를 도는 일은 없다.
 // 움직임 줄이기를 켠 PC에서는 투명도만 쓰고 숫자는 바로 새 값.
 import { useEffect, useRef, useState } from "react";
@@ -29,12 +29,14 @@ function useCountTo(target: number, from = target, ms = 360): number {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [target, ms]);
-  return v;
+  // 움직임 줄이기면 그리는 첫 프레임부터 새 값
+  return reducedMotion() ? target : v;
 }
 
-/** 세어 가는 숫자 한 칸. 세는 동안 이 칸만 다시 그린다 */
-export function Count(props: { n: number; from?: number }) {
-  return <>{useCountTo(props.n, props.from)}</>;
+/** 세어 가는 숫자 한 칸. 세는 동안 이 칸만 다시 그린다. comma면 1,200처럼 */
+export function Count(props: { n: number; from?: number; comma?: boolean }) {
+  const v = useCountTo(props.n, props.from);
+  return <>{props.comma ? v.toLocaleString() : v}</>;
 }
 
 /** 화면 안에 걸친 줄인가 */
@@ -46,10 +48,11 @@ function inView(el: Element) {
 /**
  * 조건이 바뀐 새 결과: 자리가 바뀐 줄이 위에서부터 차례로 떠오른다 (6px, 0.14초, 0.01초 간격, 12번째부터는 함께).
  * 같은 자리에 같은 기록이 있던 줄과 방금 저장한 줄(.new, 따로 내려앉음)은 그대로. 화면 아래로 넘어가면 그만 본다.
+ * sel: 줄 (기본 일지 줄, 약품 현황은 .mrow[data-id])
  */
-export function enterRows(root: HTMLElement, before: number[]) {
+export function enterRows(root: HTMLElement, before: number[], sel = ".lr") {
   const quiet = reducedMotion();
-  const rows = root.querySelectorAll<HTMLElement>(".lr");
+  const rows = root.querySelectorAll<HTMLElement>(sel);
   const bottom = window.innerHeight;
   let k = 0;
   for (let i = 0; i < rows.length; i++) {
@@ -82,6 +85,59 @@ export function pulseMarks(root: HTMLElement) {
         { boxShadow: "0 0 0 4px rgba(238,236,248,0)" },
       ],
       { duration: 700, easing: "ease-out" },
+    );
+  }
+}
+
+/** 쪽을 넘기면 새 쪽의 줄이 넘긴 쪽에서 미끄러져 들어온다 (dx: 다음 쪽 24, 앞 쪽 -24. 0.22초, 0.01초 간격). 나가는 쪽은 바로 바뀐다 */
+export function slideRows(rows: Iterable<HTMLElement>, dx: number) {
+  const quiet = reducedMotion();
+  let k = 0;
+  for (const el of rows) {
+    if (!inView(el)) continue;
+    el.animate(quiet ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: "none" }], {
+      duration: 220,
+      delay: Math.min(k++, 9) * 10,
+      easing: EASE,
+      fill: "backwards",
+    });
+  }
+}
+
+/** 재고 막대가 0에서 제 길이까지 찬다 (0.3초, 0.01초 간격이라 0.4초 안에 끝). 움직임 줄이기면 처음부터 제 길이 */
+export function fillGauges(fills: Iterable<HTMLElement>) {
+  if (reducedMotion()) return;
+  let k = 0;
+  for (const el of fills) {
+    if (!inView(el)) continue;
+    el.animate([{ transform: "scaleX(0)" }, { transform: "none" }], { duration: 300, delay: Math.min(k++, 9) * 10, easing: EASE, fill: "backwards" });
+  }
+}
+
+/** 방금 저장·가져온 줄: 위에서 살짝 내려앉고(0.4초) 연보라 빛이 머물다 가라앉는다 (일지 .lr.new와 같은 모양). drop이 아니면 빛만 */
+export function landRow(row: HTMLElement, delay = 0, drop = true) {
+  if (!inView(row)) return;
+  if (drop)
+    row.animate(reducedMotion() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], {
+      duration: 400,
+      delay,
+      easing: EASE,
+      fill: "backwards",
+    });
+  row.animate([{ backgroundColor: "#EEECF8" }, { backgroundColor: "#EEECF8", offset: 0.6 }, {}], { duration: 2400, delay: delay + 200, easing: "ease-out", fill: "backwards" });
+}
+
+/** 고친 칸만 연보라로 한 번 빛난다 (1.6초에 걸쳐 가라앉음). 칸 둘레 4px까지 */
+export function flashCells(cells: Iterable<HTMLElement>) {
+  for (const el of cells) {
+    const ring = `0 0 0 ${Math.max(0, 4 - parseFloat(getComputedStyle(el).paddingTop))}px`;
+    el.animate(
+      [
+        { backgroundColor: "#EEECF8", boxShadow: `${ring} #EEECF8`, borderRadius: "6px" },
+        { backgroundColor: "#EEECF8", boxShadow: `${ring} #EEECF8`, borderRadius: "6px", offset: 0.5 },
+        { backgroundColor: "rgba(238,236,248,0)", boxShadow: `${ring} rgba(238,236,248,0)`, borderRadius: "6px" },
+      ],
+      { duration: 1600, easing: "ease-out" },
     );
   }
 }
