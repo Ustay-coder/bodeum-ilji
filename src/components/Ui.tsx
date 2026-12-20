@@ -4,7 +4,8 @@ import { createPortal } from "react-dom";
 import { Kbd } from "./Brand";
 
 export type ToastAction = { label: string; keys?: string; onClick: () => void };
-export type ToastMsg = { title: string; detail?: ReactNode; ms: number; action?: ToastAction };
+/** steps: 저장 알림이면 체크 아래 기록 단계 수만큼 점이 차례로 채워진다 */
+export type ToastMsg = { title: string; detail?: ReactNode; ms: number; action?: ToastAction; steps?: number };
 export type ShowToast = (t: ToastMsg) => void;
 
 export const CHEV_D = (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, isAppError, studentMeta, type Lookup, type Student } from "../../api";
 import { Kbd, Wordmark } from "../../components/Brand";
 import { Steps } from "../../components/Steps";
@@ -6,6 +6,7 @@ import { StudentStep } from "./StudentStep";
 import { TileStep } from "./TileStep";
 import { ComplaintStep, BodyStep } from "./TextSteps";
 import { ConfirmStep } from "./ConfirmStep";
+import { play, snapshot, type Leaving } from "./motion";
 
 export const STEP_LABELS = ["학생", "분류", "주호소", "상담 내용", "조치", "확인"];
 
@@ -66,13 +67,25 @@ export function RecordFlow(props: {
       .catch(() => setLookupError(true));
   }, []);
 
+  const root = useRef<HTMLDivElement>(null);
+  const leaving = useRef<Leaving | null>(null);
+
   const go = useCallback(
     (to: number) => {
+      const next = Math.max(0, Math.min(5, to));
+      // 나가는 단계 모습을 적어 두면 새 단계가 그려진 뒤 복사본이 나간다 (새 단계는 기다리지 않음)
+      if (next !== step) leaving.current = snapshot(root.current, step, next);
       setDir(to >= step ? "fwd" : "bwd");
-      setStep(Math.max(0, Math.min(5, to)));
+      setStep(next);
     },
     [step],
   );
+
+  useLayoutEffect(() => {
+    const l = leaving.current;
+    leaving.current = null;
+    if (l && root.current) play(root.current, l);
+  }, [step]);
 
   const patch = useCallback((p: Partial<Form>) => setForm((f) => ({ ...f, ...p })), []);
 
@@ -181,7 +194,7 @@ export function RecordFlow(props: {
     ) : null;
 
   return (
-    <div className={`rec ${intro.current ? "intro" : ""}`}>
+    <div className={`rec ${intro.current ? "intro" : ""}`} ref={root}>
       <header className="rec-top">
         <Wordmark />
         <Steps label="상담 기록 단계" labels={STEP_LABELS} current={step} onGo={go} />
@@ -309,7 +322,7 @@ export function StudentChips(props: { students: Student[]; onRemove?: (id: numbe
   return (
     <div className="chips" aria-label="상담 학생">
       {props.students.map((s) => (
-        <span key={s.id} className="chip2">
+        <span key={s.id} className="chip2" data-sid={s.id}>
           {s.name}
           {studentMeta(s) && <span className="meta">{studentMeta(s)}</span>}
           {props.onRemove && (

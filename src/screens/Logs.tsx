@@ -319,6 +319,7 @@ export function Logs(props: {
                     key={r.id}
                     type="button"
                     className={`lr ${props.highlight.includes(r.id) ? "new" : ""} ${props.open?.id === r.id ? "sel" : ""}`}
+                    style={props.highlight.includes(r.id) ? ({ "--i": props.highlight.indexOf(r.id) } as React.CSSProperties) : undefined}
                     onClick={() => props.setOpen({ id: r.id })}
                   >
                     <span className="tm">{hm(r.occurred_at)}</span>

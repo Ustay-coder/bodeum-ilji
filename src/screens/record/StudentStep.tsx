@@ -188,6 +188,7 @@ export function StudentStep(props: {
               type="button"
               key={s.id}
               id={`sr-${s.id}`}
+              data-sid={s.id}
               role="option"
               aria-selected={i === active}
               className={`sr ${i === active ? "on" : ""}`}
@@ -329,6 +330,7 @@ function ClassPicker(props: { classes: ClassCount[]; chosen: Set<number>; onPick
             key={st.id}
             type="button"
             role="option"
+            data-sid={st.id}
             aria-selected={props.chosen.has(st.id)}
             onClick={(e) => props.onPick(st, !e.shiftKey)}
           >

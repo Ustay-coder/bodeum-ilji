@@ -14,7 +14,7 @@ import { MedAddMenu, Medicines } from "./screens/Medicines";
 import { MedImport } from "./screens/MedImport";
 import { PrintPreview, type PrintJob } from "./screens/Print";
 import { OpenErrorScreen } from "./screens/OpenErrorScreen";
-import { RecordFlow } from "./screens/record/Record";
+import { RecordFlow, STEP_LABELS } from "./screens/record/Record";
 import { RecordEdit } from "./screens/record/RecordEdit";
 import { ApprovalSettings, Settings } from "./screens/Settings";
 import { Students } from "./screens/Students";
@@ -361,6 +361,7 @@ function App() {
                 </>
               ),
               ms: 3000,
+              steps: STEP_LABELS.length,
             });
             setScreen({ kind: "logs" });
           }}
@@ -513,10 +514,19 @@ function App() {
       {ready && <Ready count={ready.count} names={ready.names} onDone={() => setReady(null)} />}
       {toast && (
         <div key={toast.seq} className="toast2" role="status">
-          <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28">
-            <circle cx="14" cy="14" r="14" fill="#5548A8" />
-            <path d="M8 14.5l4 4 8-9" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <span className="tmark">
+            <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28">
+              <circle cx="14" cy="14" r="14" fill="#5548A8" />
+              <path d="M8 14.5l4 4 8-9" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {!!toast.steps && (
+              <span className="tsteps" aria-hidden="true">
+                {Array.from({ length: toast.steps }, (_, i) => (
+                  <span key={i} style={{ "--i": i } as React.CSSProperties} />
+                ))}
+              </span>
+            )}
+          </span>
           <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             <span className="t1">{toast.title}</span>
             {toast.detail && <span className="t2">{toast.detail}</span>}

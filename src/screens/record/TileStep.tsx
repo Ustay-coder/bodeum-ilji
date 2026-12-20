@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lookup, Student } from "../../api";
 import { CHECK, Kbd } from "../../components/Brand";
+import { reducedMotion } from "../onboarding/motion";
 import { StepFrame, inField } from "./Record";
 
 /** ② 분류, ⑤ 조치: 2열 타일. 숫자 키로 켜고 끄고 Enter로 다음. 조치 "기타"는 메모 줄을 연다 */
@@ -23,11 +24,15 @@ export function TileStep(props: {
   const [warn, setWarn] = useState(false);
   const latest = useRef(props);
   latest.current = props;
+  const tiles = useRef<HTMLDivElement>(null);
 
-  const toggle = (id: number) => {
+  const toggle = (i: number) => {
     const p = latest.current;
+    const id = p.items[i].id;
     p.onChange(p.selected.includes(id) ? p.selected.filter((x) => x !== id) : [...p.selected, id]);
     setWarn(false);
+    // 누른 타일이 0.15초 톡 눌렸다 돌아온다 (고름은 이미 반영)
+    if (!reducedMotion()) tiles.current?.children[i]?.animate([{ transform: "scale(.96)" }, { transform: "none" }], { duration: 150, easing: "ease-out" });
   };
 
   const next = () => {
@@ -49,10 +54,9 @@ export function TileStep(props: {
       }
       if (inField(e) || e.ctrlKey || e.altKey || e.metaKey) return;
       const n = Number.parseInt(e.key, 10);
-      const item = latest.current.items[n - 1];
-      if (n >= 1 && item) {
+      if (n >= 1 && latest.current.items[n - 1]) {
         e.preventDefault();
-        toggle(item.id);
+        toggle(n - 1);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -73,11 +77,11 @@ export function TileStep(props: {
       backLabel={props.backLabel}
       note={warn && props.required ? <span className="err2" role="alert">{props.required}</span> : undefined}
     >
-      <div className="tiles" role="group" aria-label={props.title}>
+      <div className="tiles" role="group" aria-label={props.title} ref={tiles}>
         {props.items.map((it, i) => {
           const on = props.selected.includes(it.id);
           return (
-            <button type="button" key={it.id} className="tile" aria-pressed={on} onClick={() => toggle(it.id)}>
+            <button type="button" key={it.id} className="tile" aria-pressed={on} onClick={() => toggle(i)}>
               {i < 9 && <span className="no">{i + 1}</span>}
               <span>{it.name}</span>
               <span className="tick">{CHECK}</span>

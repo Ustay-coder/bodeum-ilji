@@ -82,8 +82,9 @@ export function ConfirmStep(props: {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const row = (label: string, value: string, step: number) => (
-    <div className="crow">
+  // 줄이 차례로 들어오며 기록이 모인다 (--i 순서)
+  const row = (i: number, label: string, value: string, step: number) => (
+    <div className="crow" style={{ "--i": i } as React.CSSProperties}>
       <span className="cl">{label}</span>
       <span className={`cv ${value ? "" : "none"}`}>{value || "없음"}</span>
       <button type="button" className="pen" aria-label={`${label} 고치기`} onClick={() => props.onEdit(step)}>
@@ -100,23 +101,24 @@ export function ConfirmStep(props: {
       next={{ label: busy ? "저장 중" : "저장", keys: "Ctrl+Enter", disabled: busy, onClick: () => void save() }}
       note={error ? <span className="err2" role="alert">{error}</span> : undefined}
     >
-      <div className="ctable">
+      <div className="ctable assemble">
         {row(
+          0,
           "학생",
           form.students.map((s) => (seatShort(s) ? `${s.name} (${seatShort(s)})` : s.name)).join(", "),
           0,
         )}
-        <div className="crow">
+        <div className="crow" style={{ "--i": 1 } as React.CSSProperties}>
           <span className="cl">일시</span>
           <span className="cv when">
             <input type="date" aria-label="상담 날짜" value={date} onChange={(e) => setDate(e.target.value)} />
             <input type="time" aria-label="상담 시각" value={time} onChange={(e) => setTime(e.target.value)} />
           </span>
         </div>
-        {row("분류", names(form.categoryIds, props.cats), 1)}
-        {row("주호소", form.complaint.trim(), 2)}
-        {row("상담 내용", form.body.trim(), 3)}
-        {row("조치", actText, 4)}
+        {row(2, "분류", names(form.categoryIds, props.cats), 1)}
+        {row(3, "주호소", form.complaint.trim(), 2)}
+        {row(4, "상담 내용", form.body.trim(), 3)}
+        {row(5, "조치", actText, 4)}
       </div>
       {form.students.length > 1 && (
         <p className="helper">학생 {form.students.length}명에게 같은 내용으로 한 건씩 저장돼요. 저장한 뒤 학생별로 고칠 수 있어요.</p>
