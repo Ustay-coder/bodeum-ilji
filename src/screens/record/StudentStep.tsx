@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { api, currentSchoolYear, isAppError, seatLabel, sexLabel, type ClassCount, type Draft, type Sex, type Student } from "../../api";
+import { api, currentSchoolYear, isAppError, seatLabel, sexLabel, type Draft, type Sex, type Student } from "../../api";
 import { Kbd } from "../../components/Brand";
 import { StepFrame, StudentChips, type Form } from "./Record";
 
@@ -53,12 +53,6 @@ export function StudentStep(props: {
   const [draftError, setDraftError] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
-  const [classes, setClasses] = useState<ClassCount[] | null>(null);
-
-  useEffect(() => {
-    api.classList(currentSchoolYear()).then(setClasses).catch(() => setClasses([]));
-  }, []);
-
   useEffect(() => {
     api.draftGet().then(setDraft).catch(() => undefined);
   }, []);
@@ -179,9 +173,7 @@ export function StudentStep(props: {
           spellCheck={false}
         />
       </label>
-      {!q.trim() && classes && classes.length > 0 ? (
-        <ClassPicker classes={classes} chosen={chosen} onPick={(st, adv) => pick(st, adv)} />
-      ) : (list.length > 0 || canAdd) && (
+      {(list.length > 0 || canAdd) && (
         <div className="results" id="student-results" role="listbox" aria-label="찾은 학생">
           {list.length > 0 && <div className="rh">{q.trim() ? `찾은 학생 ${list.length}명` : "최근 상담한 학생"}</div>}
           {list.map((s, i) => (
@@ -248,96 +240,6 @@ export function StudentStep(props: {
   );
 }
 
-const LAST_CLASS = "bodeum.lastClass";
-
-/** 반에서 고르기: 학년·반을 묶인 단추 두 줄로 고르면 그 반 학생이 번호순으로 (FR-B03). 마지막에 고른 반이 먼저 */
-function ClassPicker(props: { classes: ClassCount[]; chosen: Set<number>; onPick: (s: Student, advance: boolean) => void }) {
-  const grades = [...new Set(props.classes.map((c) => c.grade))];
-  const saved = (() => {
-    try {
-      const v = JSON.parse(localStorage.getItem(LAST_CLASS) ?? "null") as [number, number] | null;
-      return v && props.classes.some((c) => c.grade === v[0] && c.class_no === v[1]) ? v : null;
-    } catch {
-      return null;
-    }
-  })();
-  const [grade, setGrade] = useState<number>(saved?.[0] ?? grades[0]);
-  const inGrade = props.classes.filter((c) => c.grade === grade);
-  const [classNo, setClassNo] = useState<number>(saved?.[1] ?? inGrade[0]?.class_no ?? 1);
-  const [list, setList] = useState<Student[] | null>(null);
-  const cur = inGrade.find((c) => c.class_no === classNo) ?? inGrade[0];
-
-  useEffect(() => {
-    if (!cur) return;
-    let alive = true;
-    setList(null);
-    localStorage.setItem(LAST_CLASS, JSON.stringify([cur.grade, cur.class_no]));
-    api
-      .classStudents(currentSchoolYear(), cur.grade, cur.class_no)
-      .then((r) => alive && setList(r))
-      .catch(() => alive && setList([]));
-    return () => {
-      alive = false;
-    };
-  }, [cur?.grade, cur?.class_no]);
-
-  const rows = Math.max(7, Math.ceil((list?.length ?? 0) / 4));
-  return (
-    <div className="classcard">
-      <div className="cpick">
-        <div className="segrow">
-          <span className="sl" id="cp-g">학년</span>
-          <span className="segs" role="radiogroup" aria-labelledby="cp-g">
-            {grades.map((g) => (
-              <button
-                key={g}
-                type="button"
-                role="radio"
-                aria-checked={g === grade}
-                onClick={() => {
-                  setGrade(g);
-                  setClassNo(props.classes.find((c) => c.grade === g)?.class_no ?? 1);
-                }}
-              >
-                {g}학년
-              </button>
-            ))}
-          </span>
-        </div>
-        <div className="segrow">
-          <span className="sl" id="cp-c">반</span>
-          <span className="segs" role="radiogroup" aria-labelledby="cp-c">
-            {inGrade.map((c) => (
-              <button key={c.class_no} type="button" role="radio" aria-checked={c.class_no === cur?.class_no} onClick={() => setClassNo(c.class_no)}>
-                {c.class_no}반
-              </button>
-            ))}
-          </span>
-        </div>
-      </div>
-      {cur && (
-        <div className="cmeta">
-          {cur.grade}학년 {cur.class_no}반 · {cur.count}명 · 번호순
-        </div>
-      )}
-      <div className="cgrid" role="listbox" aria-label={cur ? `${cur.grade}학년 ${cur.class_no}반 학생` : "학생"} style={{ gridTemplateRows: `repeat(${rows}, 36px)` }}>
-        {(list ?? []).map((st) => (
-          <button
-            key={st.id}
-            type="button"
-            role="option"
-            aria-selected={props.chosen.has(st.id)}
-            onClick={(e) => props.onPick(st, !e.shiftKey)}
-          >
-            <span className="no">{st.number ?? ""}</span>
-            <span className="nm">{st.name}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /** ①-1 명부에 없으면 바로 추가한다. 이름만 꼭, 학년·반·번호·성별은 비워도 된다 (FR-B06) */
 function AddStudent(props: { query: string; onCancel: () => void; onAdded: (s: Student) => void }) {
   const guess = seatGuess(props.query);
@@ -389,36 +291,49 @@ function AddStudent(props: { query: string; onCancel: () => void; onAdded: (s: S
   return (
     <section className="addcard" aria-label="새 학생 추가" onKeyDown={onEnter}>
       <div className="ah">
-        <input className="ahname" autoFocus={!name} value={name} maxLength={30} placeholder="이름" aria-label="이름" onChange={(e) => setName(e.target.value)} />
+        <input
+          className="ahname"
+          autoFocus={!name}
+          value={name}
+          maxLength={30}
+          placeholder="이름"
+          aria-label="이름"
+          onChange={(e) => setName(e.target.value)}
+        />
         <span className="tagnew">새 학생</span>
-        <span className="muted small" style={{ marginLeft: "auto" }}>
-          명부에 없어서 새로 추가해요
-        </span>
       </div>
       <div className="ag">
-        <label className="f">
-          <span>학년</span>
-          <input className="in" autoFocus={!!name} inputMode="numeric" value={grade} maxLength={1} onChange={digits(setGrade)} />
-        </label>
-        <label className="f">
-          <span>반</span>
-          <input className="in" inputMode="numeric" value={classNo} maxLength={2} onChange={digits(setClassNo)} />
-        </label>
-        <label className="f">
-          <span>번호</span>
-          <input className="in" inputMode="numeric" value={number} maxLength={2} onChange={digits(setNumber)} />
-        </label>
-        <div className="f">
-          <span id="sex-l">성별</span>
-          <div className="seg2" role="group" aria-labelledby="sex-l">
-            <button type="button" aria-pressed={sex === "F"} onClick={() => setSex(sex === "F" ? null : "F")}>
-              여
-            </button>
-            <button type="button" aria-pressed={sex === "M"} onClick={() => setSex(sex === "M" ? null : "M")}>
-              남
-            </button>
+        <div className="agrow">
+          <div className="f">
+            <span id="seat-l">학년 · 반 · 번호</span>
+            <div className="seatin" role="group" aria-labelledby="seat-l">
+              <label className="unit">
+                <input className="in" autoFocus={!!name} inputMode="numeric" value={grade} maxLength={1} aria-label="학년" onChange={digits(setGrade)} />
+                <span>학년</span>
+              </label>
+              <label className="unit">
+                <input className="in" inputMode="numeric" value={classNo} maxLength={2} aria-label="반" onChange={digits(setClassNo)} />
+                <span>반</span>
+              </label>
+              <label className="unit">
+                <input className="in" inputMode="numeric" value={number} maxLength={2} aria-label="번호" onChange={digits(setNumber)} />
+                <span>번</span>
+              </label>
+            </div>
+          </div>
+          <div className="f">
+            <span id="sex-l">성별</span>
+            <div className="seg2 sexseg" role="group" aria-labelledby="sex-l">
+              <button type="button" aria-pressed={sex === "F"} onClick={() => setSex(sex === "F" ? null : "F")}>
+                여
+              </button>
+              <button type="button" aria-pressed={sex === "M"} onClick={() => setSex(sex === "M" ? null : "M")}>
+                남
+              </button>
+            </div>
           </div>
         </div>
+        <p className="aghelp">명부에 없어서 새로 추가해요. 학년·반·번호·성별은 모르면 비워 두고 나중에 채워도 돼요.</p>
       </div>
       <div className="ab">
         {error && (
@@ -438,9 +353,6 @@ function AddStudent(props: { query: string; onCancel: () => void; onAdded: (s: S
           추가하고 다음 <Kbd>Enter</Kbd>
         </button>
       </div>
-      <p className="helper" style={{ padding: "0 24px 16px", margin: 0 }}>
-        학년·반·번호·성별을 넣으면 명부에도 들어가요. 모르면 비워 두고 나중에 채워도 돼요.
-      </p>
     </section>
   );
 }

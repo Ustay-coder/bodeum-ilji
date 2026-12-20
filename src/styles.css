@@ -1079,3 +1079,16 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .implink span { color: var(--accent); font-weight: 500; }
 .sumcard.tight .sumrow { min-height: 60px; padding: 8px 24px; }
 .sumcard.tight .sumrow .sn { font-size: 20px; line-height: 28px; }
+
+/* ①-1 새 학생 추가: 칸을 내용 폭에 맞춰 왼쪽에 모으고, 도움말은 칸 바로 아래 (12-20 김지안 "좌우가 꽉 차 보임") */
+.addcard .ah { gap: 8px; }
+.addcard .ahname { width: auto; field-sizing: content; min-width: 3em; max-width: 360px; }
+.helper[hidden] { display: none; }
+.addcard .ag { display: block; padding: 24px 24px 20px; }
+.addcard .agrow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px 40px; }
+.addcard .seatin { display: flex; gap: 8px; }
+.addcard .unit { position: relative; display: block; width: 92px; }
+.addcard .unit input { width: 100%; padding: 0 40px 0 14px; text-align: right; }
+.addcard .unit span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 14px; color: var(--muted); pointer-events: none; }
+.addcard .sexseg { width: 136px; }
+.addcard .aghelp { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
