@@ -81,13 +81,27 @@ foreach ($d in Get-DnsClientCache -ErrorAction SilentlyContinue) {
     if ($d.Data -match '^[0-9a-fA-F:.]+$') { $gh[$d.Data] = $d.Entry }
   }
 }
-$updateConn = @($seen.Keys | Where-Object { $_ -match '^TCP (.+):\d+ ' -and $gh.ContainsKey($Matches[1]) })
+# GitHub가 공개하는 주소 범위(api.github.com/meta)에 들면 업데이트 확인으로 본다 (DNS 캐시에 안 남는 때가 있음)
+$ghNets = @()
+try {
+  $meta = Invoke-RestMethod -Uri 'https://api.github.com/meta' -TimeoutSec 20
+  foreach ($k in 'web', 'api', 'pages', 'packages') { foreach ($c in @($meta.$k)) { if ($c) { $ghNets += [System.Net.IPNetwork]::Parse($c) } } }
+} catch { Note "GitHub 주소 범위를 받지 못함: $($_.Exception.Message)" }
+function IsGitHub($ip) {
+  if ($gh.ContainsKey($ip)) { return $true }
+  $a = $null
+  if (-not [System.Net.IPAddress]::TryParse($ip, [ref]$a)) { return $false }
+  if ($a.IsIPv4MappedToIPv6) { $a = $a.MapToIPv4() }
+  foreach ($n in $ghNets) { if ($n.BaseAddress.AddressFamily -eq $a.AddressFamily -and $n.Contains($a)) { return $true } }
+  return $false
+}
+$updateConn = @($seen.Keys | Where-Object { $_ -match '^TCP (.+):\d+ ' -and (IsGitHub $Matches[1]) })
 foreach ($k in $updateConn) { $seen.Remove($k) }
 Note "업데이트 확인 연결(GitHub): $($updateConn.Count)건"
 foreach ($k in $updateConn) { Note "  - $k" }
 if ($seen.Count -eq 0) { Note '그 밖의 바깥 연결: 0건 (40초 동안 1초마다 확인)' }
 else {
-  Note "바깥 연결: $($seen.Count)건"
+  Note "그 밖의 바깥 연결: $($seen.Count)건"
   foreach ($k in $seen.Keys) { Note "  - $k" }
   $fail.Add("바깥 연결 $($seen.Count)건")
 }
