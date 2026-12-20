@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type AppStatus, type BackupStatus, type LookupKind, type Student } from "./api";
+import { api, type AppStatus, type BackupStatus, type LookupKind, type Student, type UpdateInfo } from "./api";
 import { Kbd } from "./components/Brand";
 import { Shell, type Page } from "./components/Shell";
 import type { ToastMsg } from "./components/Ui";
+import { UpdateDialog } from "./components/UpdateDialog";
 import { BackupBanner, BackupDialog, BackupSettings, Restore, backupLine, infoLine, pickBackupFile } from "./screens/Backup";
 import { History } from "./screens/History";
 import { ImportBatches, RecImport } from "./screens/RecImport";
@@ -69,6 +70,7 @@ function App() {
   const [medReload, setMedReload] = useState(0);
   const [bk, setBk] = useState<BackupStatus | null>(null);
   const [bkDlg, setBkDlg] = useState(false);
+  const [upd, setUpd] = useState<UpdateInfo | null>(null);
   const seq = useRef(0);
 
   const showToast = useCallback((t: ToastMsg) => {
@@ -86,6 +88,14 @@ function App() {
         setScreen(s.initialized ? { kind: "record", n: 0 } : { kind: "start" });
       })
       .catch(() => setFailed(true));
+  }, []);
+
+  // 켤 때 한 번 새 버전을 확인한다 (인터넷이 안 되면 조용히 넘어간다)
+  useEffect(() => {
+    api
+      .updateCheck()
+      .then((u) => u && setUpd(u))
+      .catch(() => undefined);
   }, []);
 
   const loadBackup = useCallback(() => {
@@ -473,6 +483,7 @@ function App() {
           }}
         />
       )}
+      {upd && <UpdateDialog info={upd} onClose={() => setUpd(null)} />}
       {toast && (
         <div key={toast.seq} className="toast2" role="status">
           <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28">

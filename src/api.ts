@@ -1,5 +1,5 @@
 // 내부 명령(Tech Spec G) 호출. 화면은 이 함수들로만 Rust와 이야기한다.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type OpenError =
   | "DB_OTHER_ACCOUNT"
@@ -133,8 +133,20 @@ export type PrintRows = { items: RecordRow[]; truncated: boolean };
 
 export type Draft = { step: number; payload: string; updated_at: number };
 
+/** 자동 업데이트: 새 버전 정보와 설치 진행 */
+export type UpdateInfo = { version: string; current_version: string; notes: string | null };
+export type UpdateProgress = { kind: "downloading"; done: number; total: number | null } | { kind: "installing" };
+
 export const api = {
   appStatus: () => invoke<AppStatus>("app_status"),
+  /** 켤 때 한 번. 인터넷이 안 되거나 새 버전이 없으면 null */
+  updateCheck: () => invoke<UpdateInfo | null>("update_check"),
+  /** Windows에서는 성공하면 앱이 끝나고 설치 뒤 다시 켜진다 */
+  updateInstall: (onProgress: (p: UpdateProgress) => void) => {
+    const ch = new Channel<UpdateProgress>();
+    ch.onmessage = onProgress;
+    return invoke<void>("update_install", { onProgress: ch });
+  },
   setupInit: (schoolName: string) => invoke<void>("setup_init", { schoolName }),
   importOpen: (path: string) => invoke<Opened>("import_open", { path }),
   importPreview: (mapping: Mapping, schoolYear: number) =>

@@ -1,0 +1,119 @@
+name: 업데이트 릴리스
+
+# main에 올라갈 때, 그 버전의 릴리스가 공개 저장소에 아직 없으면 서명된 설치 파일과 latest.json을 올린다.
+# 설치된 앱은 켤 때 latest.json을 보고 새 버전을 묻는다 (src-tauri/src/update.rs).
+# 새 버전 내기: node scripts/bump-version.mjs 0.2.0 → (선택) release-notes/v0.2.0.md 작성 → main에 반영
+#
+# 필요한 저장소 Secrets (Settings > Secrets and variables > Actions)
+#   TAURI_SIGNING_PRIVATE_KEY  업데이트 서명 비밀 키 (tauri signer generate로 만든 키 파일 내용)
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  그 키의 비밀번호 (없으면 만들지 않아도 됨)
+#   RELEASES_TOKEN  공개 저장소(Ustay-coder/bodeum-ilji-releases)에 Contents 쓰기 권한이 있는 fine-grained 토큰
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  RELEASES_REPO: Ustay-coder/bodeum-ilji-releases
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: 올릴 버전 확인
+        id: ver
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ "$HAS_KEY" != "true" ]; then
+            echo "::notice::RELEASES_TOKEN 또는 TAURI_SIGNING_PRIVATE_KEY가 없어 릴리스를 건너뜀"
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          v=$(node scripts/version-check.mjs)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
+            echo "::notice::v$v 릴리스가 이미 있어 건너뜀. 새로 내려면 node scripts/bump-version.mjs로 버전을 올려 주세요"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v5
+        if: steps.ver.outputs.skip == 'false'
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.ver.outputs.skip == 'false'
+
+      - uses: swatinem/rust-cache@v2
+        if: steps.ver.outputs.skip == 'false'
+        with:
+          workspaces: src-tauri -> target
+
+      - name: 패키지 설치
+        if: steps.ver.outputs.skip == 'false'
+        run: npm ci
+
+      - name: 오프라인 점검 (업데이트 주소 한 곳만)
+        if: steps.ver.outputs.skip == 'false'
+        run: node scripts/offline-check.mjs
+
+      - name: 서명된 설치 파일 만들기
+        if: steps.ver.outputs.skip == 'false'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        # 기본 설정은 업데이트 파일 생성을 끄고(일반 CI는 키 없이 빌드), 릴리스에서만 켠다
+        run: npx tauri build --bundles nsis --config src-tauri/tauri.release.conf.json
+
+      - name: 공개 릴리스에 올리기
+        if: steps.ver.outputs.skip == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          V: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          dir=src-tauri/target/release/bundle/nsis
+          exe=$(ls "$dir"/*_"$V"_x64-setup.exe | head -1)
+          sig="$exe.sig"
+          test -f "$sig" || { echo "서명 파일이 없음: $sig"; exit 1; }
+          mkdir -p out
+          # 릴리스 파일 이름은 영문으로 (서명은 파일 내용에 걸려 있어 이름을 바꿔도 된다)
+          name="bodeum-ilji_${V}_x64-setup.exe"
+          cp "$exe" "out/$name"
+          cp "$sig" "out/$name.sig"
+          notes_file="release-notes/v$V.md"
+          [ -f "$notes_file" ] || notes_file=""
+          NAME="$name" SIG="out/$name.sig" NOTES="$notes_file" node -e '
+            const fs = require("fs");
+            const url = `https://github.com/${process.env.RELEASES_REPO}/releases/download/v${process.env.V}/${process.env.NAME}`;
+            const signature = fs.readFileSync(process.env.SIG, "utf8").trim();
+            const notes = process.env.NOTES ? fs.readFileSync(process.env.NOTES, "utf8").trim() : "";
+            const p = { signature, url };
+            fs.writeFileSync("out/latest.json", JSON.stringify({
+              version: process.env.V, notes, pub_date: new Date().toISOString(),
+              platforms: { "windows-x86_64": p, "windows-x86_64-nsis": p },
+            }, null, 2));
+          '
+          cat out/latest.json
+          args=(--repo "$RELEASES_REPO" --title "보듬일지 $V" --latest)
+          if [ -n "$notes_file" ]; then args+=(--notes-file "$notes_file"); else args+=(--notes "보듬일지 $V"); fi
+          gh release create "v$V" "${args[@]}" "out/$name" "out/$name.sig" out/latest.json
+          echo "## 업데이트 릴리스 v$V 올림" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/$RELEASES_REPO/releases/tag/v$V" >> "$GITHUB_STEP_SUMMARY"

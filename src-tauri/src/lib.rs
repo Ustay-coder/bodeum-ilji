@@ -30,6 +30,8 @@ pub mod secure;
 pub mod settings;
 pub mod storage;
 pub mod students;
+#[cfg(desktop)]
+pub mod update;
 
 use std::sync::Mutex;
 
@@ -134,6 +136,12 @@ pub fn run() {
 
     // 앱을 하나만 실행해 DB 동시 쓰기를 막는다 (Tech Spec T6).
     // 두 번째 실행은 이미 열린 창을 앞으로 가져온다.
+    // 자동 업데이트: 켤 때 새 버전 확인 (update.rs). 화면 권한은 주지 않고 내부 명령 두 개로만 쓴다
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::PendingUpdate::default());
+
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
         if let Some(window) = app.get_webview_window("main") {
@@ -223,6 +231,10 @@ pub fn run() {
             commands::rec_import_cancel,
             commands::import_batches,
             commands::import_undo,
+            #[cfg(desktop)]
+            update::update_check,
+            #[cfg(desktop)]
+            update::update_install,
         ])
         .run(tauri::generate_context!())
         .expect("보듬일지를 시작하지 못했습니다");

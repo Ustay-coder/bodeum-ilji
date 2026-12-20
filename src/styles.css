@@ -1114,3 +1114,10 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .relink .rl-note { margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 20px; }
 .relink .xbtns { margin-top: 14px; }
 .linkrow .lc button.taken:not([aria-checked="true"]) { border-style: dashed; color: var(--faint); }
+
+/* 자동 업데이트 안내 */
+.upd-notes { white-space: pre-wrap; max-height: 160px; overflow-y: auto; font-size: 14px; color: var(--muted); }
+.upd-bar { position: relative; margin: 20px 0 8px; height: 8px; border-radius: 4px; background: var(--line-soft); overflow: hidden; }
+.upd-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 4px; background: #5548A8; transition: width .2s ease-out; }
+.upd-fill.wait { width: 30%; animation: updWait 1.2s ease-in-out infinite alternate; }
+@keyframes updWait { from { left: 0; } to { left: 70%; } }

@@ -1,7 +1,8 @@
 # S8 Windows 실행 점검 (PRD AC-22·AC-23 · Tech Spec I). GitHub Actions windows-latest에서 설치 파일을 만든 뒤 돈다.
 # 1) 설치 파일을 조용히 설치 → 현재 사용자 폴더·HKCU에 들어갔는지, 관리자 권한을 요구하지 않는지
 # 2) 앱을 띄워 창이 뜨고 암호화 DB·키 파일이 생기는지 (일반 SQLite 머리글이 아닌지)
-# 3) 앱과 WebView2 자식 프로세스가 떠 있는 동안 바깥(루프백이 아닌) 연결이 0건인지
+# 3) 앱과 WebView2 자식 프로세스가 떠 있는 동안 바깥(루프백이 아닌) 연결이 0건인지.
+#    예외: 켤 때 업데이트 확인 (GitHub 릴리스의 latest.json, 12-20). GitHub 주소로 간 연결은 따로 세고 실패로 보지 않는다
 # 4) 화면 사진을 남긴다. 가상 데이터만 쓰며 실제 학생 정보는 없다.
 $ErrorActionPreference = 'Stop'
 $out = Join-Path $PWD 'smoke'
@@ -73,7 +74,18 @@ for ($i = 0; $i -lt 40; $i++) {
   Start-Sleep -Seconds 1
 }
 Note "살펴본 프로세스: $(($procNames.Keys | Sort-Object) -join ', ')"
-if ($seen.Count -eq 0) { Note '바깥 연결: 0건 (40초 동안 1초마다 확인)' }
+# 업데이트 확인 연결: DNS 캐시에서 GitHub 이름으로 받은 주소면 따로 센다
+$gh = @{}
+foreach ($d in Get-DnsClientCache -ErrorAction SilentlyContinue) {
+  if (($d.Entry -match '(^|\.)github\.com$|(^|\.)githubusercontent\.com$') -or ($d.Name -match '(^|\.)github\.com$|(^|\.)githubusercontent\.com$')) {
+    if ($d.Data -match '^[0-9a-fA-F:.]+$') { $gh[$d.Data] = $d.Entry }
+  }
+}
+$updateConn = @($seen.Keys | Where-Object { $_ -match '^TCP (.+):\d+ ' -and $gh.ContainsKey($Matches[1]) })
+foreach ($k in $updateConn) { $seen.Remove($k) }
+Note "업데이트 확인 연결(GitHub): $($updateConn.Count)건"
+foreach ($k in $updateConn) { Note "  - $k" }
+if ($seen.Count -eq 0) { Note '그 밖의 바깥 연결: 0건 (40초 동안 1초마다 확인)' }
 else {
   Note "바깥 연결: $($seen.Count)건"
   foreach ($k in $seen.Keys) { Note "  - $k" }
