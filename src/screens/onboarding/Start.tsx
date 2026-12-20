@@ -36,10 +36,6 @@ export function Start(props: { onStart: () => void; onRestore: () => void }) {
 
   return (
     <main className={`start ${leaving ? "leaving" : ""}`}>
-      <div className="start-glow" aria-hidden="true">
-        <span />
-        <span />
-      </div>
       <div className="start-in">
         <span className="start-logo" ref={logo}>
           <Mark size={112} />

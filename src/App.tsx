@@ -72,8 +72,8 @@ function App() {
   const [bk, setBk] = useState<BackupStatus | null>(null);
   const [bkDlg, setBkDlg] = useState(false);
   const [upd, setUpd] = useState<UpdateInfo | null>(null);
-  // 온보딩 04 준비 완료 막 (색종이)
-  const [ready, setReady] = useState(false);
+  // 온보딩 04 준비 완료 막 (색종이). 명부를 올렸으면 등록한 학생 수와 이름 몇 개
+  const [ready, setReady] = useState<{ count: number; names: string[] } | null>(null);
   const seq = useRef(0);
   const toastLater = useRef(0);
 
@@ -84,8 +84,8 @@ function App() {
   }, []);
   /** 준비 완료 막이 걷히고 ①이 올라온 뒤 알림 (시안: 2초) */
   const finishOnboarding = useCallback(
-    (t: ToastMsg) => {
-      setReady(true);
+    (t: ToastMsg, roster: { count: number; names: string[] } = { count: 0, names: [] }) => {
+      setReady(roster);
       setScreen({ kind: "record", n: 0, intro: true });
       window.clearTimeout(toastLater.current);
       const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -317,7 +317,10 @@ function App() {
           onRegistered={(r) => {
             const linked = r.linked > 0 ? `작년 기록과 이어진 학생 ${r.linked}명` : undefined;
             if (screen.first) {
-              finishOnboarding({ title: `학생 ${r.count}명을 등록했어요`, detail: linked ?? "이제 첫 상담을 기록해 보세요", ms: 4500 });
+              finishOnboarding(
+                { title: `학생 ${r.count}명을 등록했어요`, detail: linked ?? "이제 첫 상담을 기록해 보세요", ms: 4500 },
+                { count: r.count, names: r.names },
+              );
             } else {
               showToast({ title: `${r.year}학년도 학생 ${r.count}명을 등록했어요`, detail: linked ?? "학생 명부에서 확인할 수 있어요", ms: 5000 });
               setRosterYear(r.year);
@@ -330,6 +333,13 @@ function App() {
           }}
           onClose={() => setScreen(screen.first ? { kind: "record", n: 0 } : { kind: "students" })}
         />
+      )}
+      {/* 00 시작~03 등록은 한 공간: 뒤 빛이 화면을 넘어 이어지고 단계마다 자리를 옮긴다 (styles.css .aura) */}
+      {(screen.kind === "start" || (screen.kind === "import" && screen.first)) && (
+        <div className="aura" aria-hidden="true">
+          <span />
+          <span />
+        </div>
       )}
       {screen.kind === "record" && (
         <RecordFlow
@@ -500,7 +510,7 @@ function App() {
         />
       )}
       {upd && <UpdateDialog info={upd} onClose={() => setUpd(null)} />}
-      {ready && <Ready onDone={() => setReady(false)} />}
+      {ready && <Ready count={ready.count} names={ready.names} onDone={() => setReady(null)} />}
       {toast && (
         <div key={toast.seq} className="toast2" role="status">
           <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28">

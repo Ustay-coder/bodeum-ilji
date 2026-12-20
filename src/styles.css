@@ -1130,20 +1130,27 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
    단계 사이: 나감 0.2초 → 들어옴 0.45초. 스테퍼: 체크 톡, 현재 알약이 펴지며 후광
    04: 준비됐어요 + 색종이 → 막이 걷히며 상담 기록 ① */
 
-.start-glow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.start-glow span { position: absolute; width: 520px; height: 520px; border-radius: 50%; filter: blur(80px); opacity: .55; animation: fadeOnly 1.2s ease-out both; }
-.start-glow span:first-child { left: calc(50% - 460px); top: calc(50% - 380px); background: #e4e0f8; animation: fadeOnly 1.2s ease-out both, drift1 14s ease-in-out infinite alternate; }
-.start-glow span:last-child { left: calc(50% - 40px); top: calc(50% - 120px); background: #f0e9f9; animation: fadeOnly 1.2s .2s ease-out both, drift2 17s ease-in-out infinite alternate; }
+/* 00~03 한 공간: 뒤 빛은 화면을 넘어 이어지고(App), 글자·카드 뒤에 깔린 채 단계마다 1.2초에 걸쳐 자리를 옮긴다.
+   떠다니기는 transform, 단계 자리는 translate라 서로 겹쳐 움직인다.
+   진한 첫 빛은 흐린 글자(리드·이전·안내)가 없는 오른쪽 가운데에만 머문다. 가운데가 겹치면 대비가 4.5:1 아래로 내려간다 */
+.aura { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.aura span { position: absolute; width: 520px; height: 520px; border-radius: 50%; filter: blur(80px); opacity: .55; transition: translate 1.2s cubic-bezier(.65,0,.35,1); }
+.aura span:first-child { left: calc(50% - 460px); top: calc(50% - 380px); background: #e4e0f8; animation: fadeOnly 1.2s ease-out both, drift1 14s ease-in-out infinite alternate; }
+.aura span:last-child { left: calc(50% - 40px); top: calc(50% - 120px); background: #f0e9f9; animation: fadeOnly 1.2s .2s ease-out both, drift2 17s ease-in-out infinite alternate; }
 @keyframes drift1 { to { transform: translate(90px, 60px) scale(1.08); } }
 @keyframes drift2 { to { transform: translate(-80px, -50px) scale(.94); } }
-.start-in { position: relative; }
-.start-notes, .start-restore { z-index: 1; }
+.onb[data-step="0"] ~ .aura span:first-child { translate: 640px 80px; }
+.onb[data-step="0"] ~ .aura span:last-child { translate: -340px -370px; }
+.onb[data-step="1"] ~ .aura span:first-child { translate: 720px 170px; }
+.onb[data-step="1"] ~ .aura span:last-child { translate: -690px -110px; }
+.onb[data-step="2"] ~ .aura span:first-child { translate: 640px 240px; }
+.onb[data-step="2"] ~ .aura span:last-child { translate: -520px 110px; }
+.onb .rec-foot { background: none; }
 .start.leaving .start-name,
 .start.leaving .lead,
 .start.leaving .start-go { animation: outUp .22s ease-in both; }
 .start.leaving .start-notes,
-.start.leaving .start-restore,
-.start.leaving .start-glow { animation: fadeOut .22s ease-in both; }
+.start.leaving .start-restore { animation: fadeOut .22s ease-in both; }
 .start.leaving .start-logo { animation: none; }
 @keyframes outUp { to { opacity: 0; transform: translateY(-10px); } }
 @keyframes fadeOut { to { opacity: 0; } }
@@ -1159,6 +1166,14 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .rec.leave-fwd .rec-foot-in > *, .rec.leave-bwd .rec-foot-in > * { animation: fadeOut .18s ease-in both; }
 @keyframes outL { to { opacity: 0; transform: translateX(-24px); } }
 @keyframes outR { to { opacity: 0; transform: translateX(24px); } }
+
+/* 01 파일을 끌고 들어오면 업로드 칸이 숨을 들이쉰다 */
+.drop { transition: transform .3s var(--ease); }
+.drop.over:not(.reading) { transform: scale(1.02); animation: inhale 1.2s ease-out infinite; }
+@keyframes inhale {
+  from { box-shadow: 0 0 0 4px var(--accent-soft), 0 0 0 4px rgba(85,72,168,.3); }
+  to { box-shadow: 0 0 0 4px var(--accent-soft), 0 0 0 18px rgba(85,72,168,0); }
+}
 
 /* 01 읽는 중 → 찾음 */
 .drop.reading { border-style: solid; border-color: var(--accent); background: #fbfaff; cursor: progress; }
@@ -1185,6 +1200,9 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 /* 02 꼬리표가 차례로 붙고 칸이 줄마다 */
 .onb .col select { animation: tagdrop .42s cubic-bezier(.34,1.45,.64,1) calc(.3s + var(--i, 0) * .06s) both; }
 .onb .col .cell { animation: fadeOnly .3s ease-out calc(.15s + var(--r, -1) * .05s + .05s) both; }
+/* 칸이 다 나타나면 이름 열을 연보라 빛이 위에서 아래로 한 번 훑는다 */
+.onb .col.spot .cell { animation: fadeOnly .3s ease-out calc(.15s + var(--r, -1) * .05s + .05s) both, spot .8s ease-in-out calc(1s + var(--r, -1) * .09s) both; }
+@keyframes spot { 35% { background: var(--accent-soft); } }
 
 /* 03 학년 칸 */
 .gcell { animation: riseY2 .45s var(--ease) both; }
@@ -1209,6 +1227,13 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .ready-tick { stroke-dasharray: 60; animation: draw60 .5s .35s ease-out both; }
 @keyframes draw60 { from { stroke-dashoffset: 60; } }
 .ready-title { font-size: 32px; line-height: 44px; font-weight: 400; letter-spacing: -0.02em; animation: riseY2 .5s .5s var(--ease) both; }
+.ready-count { margin-top: -12px; animation: riseY2 .5s .6s var(--ease) both; }
+.ready-count b { font-weight: 500; color: var(--accent); font-variant-numeric: tabular-nums; }
+/* 명부 속 이름이 체크 둘레에서 떠올랐다 사라진다 (막이 걷히기 전에 끝) */
+.ready-mark { position: relative; width: 96px; height: 96px; }
+.ready-mark svg { position: relative; display: block; }
+.ready-mark .chip2 { position: absolute; translate: -50% -50%; color: var(--accent-strong); white-space: nowrap; animation: nameRise 1.1s ease-out both; }
+@keyframes nameRise { from { opacity: 0; transform: translateY(14px); } 30%, 60% { opacity: 1; } to { opacity: 0; transform: translateY(-28px); } }
 .confetti { position: absolute; inset: 0; overflow: hidden; }
 .confetti span {
   position: absolute; left: 50%; top: calc(50% - 30px); opacity: 0;
@@ -1228,9 +1253,11 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .rec.intro .stp .cur .dot2 { animation-delay: 1.6s, 1.9s; }
 
 @media (prefers-reduced-motion: reduce) {
-  .start-glow span, .start.leaving *, .wordmark.flown .wm-name, .onb .rec-top > *, .rd *, .rd-file,
+  .aura span, .start.leaving *, .wordmark.flown .wm-name, .onb .rec-top > *, .rd *, .rd-file,
   .onb .col select, .onb .col .cell, .gcell, .stp .done .dot2 svg, .stp .cur .dot2,
-  .ready-disc, .ready-ring, .ready-tick, .ready-title, .rec.intro .rec-top, .rec.intro .rec-foot { animation: none !important; }
+  .ready-disc, .ready-ring, .ready-tick, .ready-title, .ready-count, .ready-mark .chip2, .rec.intro .rec-top, .rec.intro .rec-foot { animation: none !important; }
+  .aura span { transition: none; translate: none !important; }
+  .drop.over:not(.reading) { transform: none; animation: none; }
   .rec.leave-fwd .rec-col, .rec.leave-bwd .rec-col { animation: none; }
   .rec.intro .rec-col { animation: fadeOnly .3s ease-out both; }
   .ready-veil { animation: veilQuiet 1.2s ease-in both; }

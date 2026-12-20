@@ -1,7 +1,30 @@
 // 온보딩 몰입 모션 도우미 (시안 "설계 · 화면 전환"). 움직임 줄이기를 켠 PC에서는 투명도만 쓴다.
+import { useEffect, useState } from "react";
 
 export function reducedMotion(): boolean {
   return !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** 0에서 목표까지 세어 올라가는 숫자 (delay만큼 늦게) */
+export function useCountUp(target: number | null, delay = 0, ms = 900): number {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    if (target === null) return;
+    if (reducedMotion()) {
+      setV(target);
+      return;
+    }
+    let raf = 0;
+    const t0 = performance.now() + delay;
+    const tick = (now: number) => {
+      const p = Math.min(1, Math.max(0, (now - t0) / ms));
+      setV(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, delay, ms]);
+  return v;
 }
 
 /** 00 시작 → 01 명부: 시작 화면의 큰 로고 자리를 적어 두면 다음 화면 워드마크 로고가 거기서 날아와 앉는다 */

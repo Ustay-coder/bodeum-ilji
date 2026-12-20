@@ -7,12 +7,12 @@ import { Steps } from "../components/Steps";
 import { StepFrame } from "./record/Record";
 import { HOWTO_SCENE } from "./onboarding/howto";
 import "./onboarding/howto.css";
-import { LEAVE_MS, reducedMotion } from "./onboarding/motion";
+import { LEAVE_MS, reducedMotion, useCountUp } from "./onboarding/motion";
 
 const LABELS = ["명부", "열 확인", "등록"];
 
-/** 등록 결과: 등록한 학생 수, 작년 학생과 이은 수, 학년도 */
-export type Registered = { count: number; linked: number; year: number };
+/** 등록 결과: 등록한 학생 수, 작년 학생과 이은 수, 학년도, 04 준비 완료에 띄울 이름 몇 개 */
+export type Registered = { count: number; linked: number; year: number; names: string[] };
 
 /**
  * UI-07 학생 명부 가져오기 (UI 시안 01~03): ① 명부 올리기 → ② 이름 열 → ③ 등록 (FR-B03, FR-B06).
@@ -57,7 +57,7 @@ export function Import(props: {
   }
 
   return (
-    <div className={`rec onb ${leaving ? `leave-${leaving}` : ""}`}>
+    <div className={`rec onb ${leaving ? `leave-${leaving}` : ""}`} data-step={step}>
       <header className="rec-top">
         <Wordmark fly={props.first} />
         <Steps label="명부 가져오기 단계" labels={LABELS} current={step} width={300} onGo={(i) => go(i)} />
@@ -82,10 +82,22 @@ export function Import(props: {
         <MapStep dir={dir} opened={opened} mapping={mapping} onChange={setMapping} onBack={() => go(0)} onNext={() => go(2)} />
       )}
       {step === 2 && mapping && (
-        <ConfirmStep dir={dir} first={props.first} mapping={mapping} onBack={() => go(1)} onDone={props.onRegistered} />
+        <ConfirmStep
+          dir={dir}
+          first={props.first}
+          mapping={mapping}
+          names={sampleNames(opened, mapping)}
+          onBack={() => go(1)}
+          onDone={props.onRegistered}
+        />
       )}
     </div>
   );
+}
+
+function sampleNames(opened: Opened | null, mapping: Mapping): string[] {
+  const col = opened?.columns.find((c) => c.index === mapping.name);
+  return (col?.samples ?? []).map((s) => s.trim()).filter(Boolean).slice(0, 6);
 }
 
 // ---------- ① 명부 올리기 ----------
@@ -203,7 +215,7 @@ function UploadStep(props: {
         ) : (
           <>
             <span className="howto" aria-hidden="true" dangerouslySetInnerHTML={{ __html: HOWTO_SCENE }} />
-            <b>나이스 명부 엑셀을 끌어다 놓으세요</b>
+            <b>{over ? "놓으면 바로 읽을게요" : "나이스 명부 엑셀을 끌어다 놓으세요"}</b>
             <span className="sub">또는 눌러서 고르기 · .xlsx .xls</span>
           </>
         )}
@@ -280,6 +292,8 @@ function MapStep(props: {
   const ok = mapping.name !== null;
   const allAuto = ok && FIELDS.every((f) => mapping[f.key] === opened.suggested[f.key]);
   const fieldOf = (col: number) => FIELDS.find((f) => mapping[f.key] === col)?.key ?? "";
+  // 칸이 다 나타나면 처음 이름 열에 연보라 빛이 한 번 훑고 지나간다. 열을 바꿔도 다시 훑지 않는다
+  const [spot] = useState(mapping.name);
 
   function assign(col: number, field: Field | "") {
     const next: Mapping = { ...mapping };
@@ -332,7 +346,7 @@ function MapStep(props: {
           {opened.columns.map((c, ci) => {
             const f = fieldOf(c.index);
             return (
-              <div key={c.index} className={`col ${f ? "" : "unused"}`} style={{ "--i": ci } as React.CSSProperties}>
+              <div key={c.index} className={`col ${f ? "" : "unused"} ${c.index === spot ? "spot" : ""}`} style={{ "--i": ci } as React.CSSProperties}>
                 <select
                   className={f ? "" : "off"}
                   value={f}
@@ -366,28 +380,6 @@ function MapStep(props: {
 
 // ---------- ③ 등록 ----------
 
-/** 0에서 목표까지 세어 올라가는 숫자 (칸마다 delay만큼 늦게) */
-function useCountUp(target: number | null, delay = 0, ms = 900): number {
-  const [v, setV] = useState(0);
-  useEffect(() => {
-    if (target === null) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-      setV(target);
-      return;
-    }
-    let raf = 0;
-    const t0 = performance.now() + delay;
-    const tick = (now: number) => {
-      const p = Math.min(1, Math.max(0, (now - t0) / ms));
-      setV(Math.round(target * (1 - Math.pow(1 - p, 3))));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, delay, ms]);
-  return v;
-}
-
 function GradeCount(props: { label: string; n: number | null; delay: number }) {
   const v = useCountUp(props.n, props.delay);
   return (
@@ -405,6 +397,7 @@ function ConfirmStep(props: {
   dir: "fwd" | "bwd";
   first: boolean;
   mapping: Mapping;
+  names: string[];
   onBack: () => void;
   onDone: (r: Registered) => void;
 }) {
@@ -454,7 +447,7 @@ function ConfirmStep(props: {
     try {
       const choices = ask.map((a) => ({ key: a.key, prev_id: picks[a.key] ?? null }));
       const r = await api.importCommit(props.mapping, year, choices);
-      props.onDone({ count: r.created + r.updated, linked: r.linked, year });
+      props.onDone({ count: r.created + r.updated, linked: r.linked, year, names: props.names });
     } catch {
       setError("등록하지 못했어요. 아무 학생도 바뀌지 않았어요. 다시 시도해 주세요.");
       setBusy(false);
