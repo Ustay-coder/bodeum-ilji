@@ -4,6 +4,7 @@ import { api, isAppError, type BackupInfo, type BackupPlace, type BackupStatus }
 import { Kbd, Wordmark } from "../components/Brand";
 import { CHEV_R, Modal, type ShowToast } from "../components/Ui";
 import { ampm, isToday, pad, ymd } from "../time";
+import { foldAway } from "./listMotion";
 import { StepFrame } from "./record/Record";
 
 /**
@@ -52,8 +53,9 @@ const gb = (n: number | null) => (n == null ? "" : n >= 1e9 ? `남은 공간 ${(
 /** 일지 목록 위 알림 (마지막 백업 뒤 정한 날이 지나면). 나중에 = 다음 날 다시 */
 export function BackupBanner(props: { status: BackupStatus; onBackup: () => void; onLater: () => void }) {
   const s = props.status;
+  const ref = useRef<HTMLDivElement>(null);
   return (
-    <div className="bkban" role="status">
+    <div ref={ref} className="bkban" role="status">
       {BK_ICON("#B4541F", 20)}
       <span className="t">
         {s.last ? (
@@ -67,7 +69,8 @@ export function BackupBanner(props: { status: BackupStatus; onBackup: () => void
         )}
       </span>
       <span className="a">
-        <button type="button" className="lnk mute" onClick={props.onLater}>
+        {/* 나중에: 알림이 접히며 빠지고 아래 목록이 따라 올라온다 */}
+        <button type="button" className="lnk mute" onClick={() => foldAway(ref.current, props.onLater)}>
           나중에
         </button>
         <button type="button" className="b1 xs" onClick={props.onBackup}>

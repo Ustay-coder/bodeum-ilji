@@ -1294,3 +1294,27 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
   .tsteps span { animation-name: tstepQuiet; }
   @keyframes tstepQuiet { to { background: var(--accent-soft); } }
 }
+
+/* ===== 일지 목록 몰입 모션 (12-20 김지안 "100배 더 몰입감"). 매일 훑고 거르는 화면이라 무엇도 기다리지 않는다 =====
+   기간·필터·검색이 바뀌면 결과는 바로 그려지고 그 위에: 건수가 옛 값에서 새 값으로 0.36초, 자리가 바뀐 줄이 차례로 떠오름 (0.25초 안에 끝)
+   새 검색어의 결과가 처음 뜨면 찾은 말 둘레로 연보라 빛이 한 번 번짐
+   연 줄: 왼쪽 보라 선 하나가 앞 줄에서 0.18초 동안 미끄러져 옴. 닫으면 흐리게 남아 방금 본 줄을 알려 줌
+   지우면 그 줄이 제자리에서 접히고, 되돌리면 펴지며 돌아옴. 패널은 닫히면 복사본이 밀려나며 사라짐 (listMotion)
+   빈 결과는 떠오르며 들어오고, 오늘 꼬리표는 처음 한 번 후광 */
+.days { position: relative; }
+.seledge {
+  position: absolute; left: 0; top: 0; z-index: 1; width: 3px; border-radius: 0 2px 2px 0; background: var(--accent);
+  opacity: 0; pointer-events: none; transition: opacity .18s ease-out;
+}
+.sumline b, .pop-foot .b1 { font-variant-numeric: tabular-nums; }
+/* 찾은 말 빛이 칸 밖으로 잘리지 않게 4px 여유 (자리·폭은 그대로) */
+.lr .cc { width: 158px; padding: 4px; margin: -4px; }
+.dayh .today { animation: halo 1.4s .2s ease-out both; }
+.emptycard.rise { animation: riseY2 .35s var(--ease) both; }
+.panel-ghost { pointer-events: none; }
+.panel-ghost, .panel-ghost * { animation: none !important; transition: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dayh .today { animation: none; }
+  .emptycard.rise { animation-name: fadeOnly; }
+}

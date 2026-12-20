@@ -1,6 +1,7 @@
 // 일지 목록·학생 명부·휴지통이 함께 쓰는 작은 조각들
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { clearPanelGhosts, leavePanel } from "../screens/listMotion";
 import { Kbd } from "./Brand";
 
 export type ToastAction = { label: string; keys?: string; onClick: () => void };
@@ -71,10 +72,19 @@ export function useEsc(onEsc: () => void, active = true) {
 /** 오른쪽 520폭 패널 (기록 열기, 학생 열기) */
 export function SidePanel(props: { label: string; onClose: () => void; children: ReactNode; foot?: ReactNode; escActive?: boolean }) {
   useEsc(props.onClose, props.escActive ?? true);
+  const shade = useRef<HTMLDivElement>(null);
+  const aside = useRef<HTMLElement>(null);
+  // 닫히면 복사본이 밀려나며 사라진다 (listMotion)
+  useLayoutEffect(() => {
+    clearPanelGhosts();
+    const a = aside.current;
+    const s = shade.current;
+    return () => leavePanel(a, s);
+  }, []);
   return (
     <>
-      <div className="shade" aria-hidden="true" onClick={props.onClose} />
-      <aside className="panel" role="dialog" aria-modal="true" aria-label={props.label}>
+      <div ref={shade} className="shade" aria-hidden="true" onClick={props.onClose} />
+      <aside ref={aside} className="panel" role="dialog" aria-modal="true" aria-label={props.label}>
         <div className="panel-in">{props.children}</div>
         {props.foot && <div className="panel-foot">{props.foot}</div>}
       </aside>
@@ -137,9 +147,9 @@ export function Modal(props: { title: ReactNode; onClose: () => void; children: 
   );
 }
 
-export function EmptyCard(props: { icon: ReactNode; title: string; sub?: ReactNode; children?: ReactNode }) {
+export function EmptyCard(props: { icon: ReactNode; title: string; sub?: ReactNode; children?: ReactNode; className?: string }) {
   return (
-    <div className="emptycard">
+    <div className={props.className ? `emptycard ${props.className}` : "emptycard"}>
       <span className="ei" aria-hidden="true">{props.icon}</span>
       <span className="et">{props.title}</span>
       {props.sub && <span className="es">{props.sub}</span>}

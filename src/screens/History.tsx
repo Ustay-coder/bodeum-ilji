@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, seatLabel, statusLabel, studentMeta, type History as H, type RecordRow } from "../api";
 import { RecordPanel } from "../components/RecordPanel";
 import { CHEV_R, EmptyCard, ICON_PEN, Tags, type ShowToast } from "../components/Ui";
 import { WD, ampm } from "../time";
+import { Count, foldAway, foldBack } from "./listMotion";
 
 /**
  * UI-06 학생 상담 이력: 최신순, 달별 카드. 줄은 날짜·시각 | 주호소+분류 꼬리표 / 내용 한 줄 | 조치.
@@ -18,6 +19,9 @@ export function History(props: {
   const [h, setH] = useState<H | null>(null);
   const [error, setError] = useState(false);
   const [reload, setReload] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** 되돌리기로 돌아올 줄 */
+  const restored = useRef<number | null>(null);
 
   useEffect(() => {
     api.studentHistory(props.studentId).then(setH).catch(() => setError(true));
@@ -45,15 +49,31 @@ export function History(props: {
     return out;
   }, [h]);
 
+  // 되돌린 줄은 제자리에서 펴지며 돌아온다 (일지 목록과 같음)
+  useLayoutEffect(() => {
+    if (restored.current === null || !listRef.current) return;
+    foldBack(listRef.current.querySelector<HTMLElement>(`.hrow[data-id="${restored.current}"]`));
+    restored.current = null;
+  }, [h]);
+
   const onDeleted = useCallback(
     (r: RecordRow) => {
       props.setOpen(null);
-      setReload((n) => n + 1);
+      // 지운 줄이 제자리에서 접힌 뒤 다시 읽는다
+      foldAway(listRef.current?.querySelector<HTMLElement>(`.hrow[data-id="${r.id}"]`), () => setReload((n) => n + 1));
       props.toast({
         title: "기록을 휴지통으로 옮겼어요",
         detail: "30일 동안은 설정 › 휴지통에서 되돌릴 수 있어요",
         ms: 6000,
-        action: { label: "되돌리기", keys: "Ctrl+Z", onClick: () => void api.recordRestore(r.id).then(() => setReload((n) => n + 1)) },
+        action: {
+          label: "되돌리기",
+          keys: "Ctrl+Z",
+          onClick: () =>
+            void api.recordRestore(r.id).then(() => {
+              restored.current = r.id;
+              setReload((n) => n + 1);
+            }),
+        },
       });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -86,13 +106,16 @@ export function History(props: {
               <span className="sep">·</span>{" "}
             </>
           )}
-          상담 <b>{h.records.length}건</b>
+          상담{" "}
+          <b>
+            <Count n={h.records.length} />건
+          </b>
         </span>
       </div>
       {h.records.length === 0 ? (
         <EmptyCard icon={ICON_PEN} title="아직 상담 기록이 없어요" sub="오른쪽 위 버튼으로 이 학생 상담을 바로 기록할 수 있어요" />
       ) : (
-        <div className="months">
+        <div className="months" ref={listRef}>
           {months.map((m) => (
             <section key={m.key} aria-label={m.year ? `${m.year.label} ${m.label}` : m.label}>
               {m.year && (
@@ -113,6 +136,7 @@ export function History(props: {
                     <button
                       key={r.id}
                       type="button"
+                      data-id={r.id}
                       className={`hrow ${props.open?.id === r.id ? "sel" : ""}`}
                       onClick={() => props.setOpen({ id: r.id })}
                     >

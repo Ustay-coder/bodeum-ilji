@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, seatShort, type Filter, type Lookup, type RecordRow, type SearchResult } from "../api";
 import { Kbd } from "../components/Brand";
 import { ExportDialog } from "../components/ExportDialog";
 import { RecordPanel } from "../components/RecordPanel";
 import type { PrintJob } from "./Print";
 import { ICON_XL } from "./RecImport";
+import { Count, enterRows, foldAway, foldBack, placeEdge, pulseMarks } from "./listMotion";
 import { CHEV_D, CHEV_R, EmptyCard, ICON_FIND, ICON_PEN, SEARCH, SLIDERS, type ShowToast, useEsc, useProgressive } from "../components/Ui";
 import {
   WD,
@@ -80,7 +81,9 @@ export function Logs(props: {
 }) {
   const { view, setView } = props;
   const [exportOpen, setExportOpen] = useState(false);
-  const [res, setRes] = useState<SearchResult | null>(null);
+  // 결과와 그 결과를 부른 조건. 조건이 그대로인데 결과가 바뀌면 지움·되돌림이다
+  const [got, setGot] = useState<{ r: SearchResult; filter: Filter } | null>(null);
+  const res = got?.r ?? null;
   const [error, setError] = useState(false);
   const [cats, setCats] = useState<Lookup[]>([]);
   const [acts, setActs] = useState<Lookup[]>([]);
@@ -125,7 +128,7 @@ export function Logs(props: {
       .recordSearch(filter)
       .then((r) => {
         if (!live) return;
-        setRes(r);
+        setGot({ r, filter });
         setError(false);
       })
       .catch(() => live && setError(true));
@@ -162,10 +165,45 @@ export function Logs(props: {
     return out;
   }, [res, more.n]);
 
+  const daysRef = useRef<HTMLDivElement>(null);
+  const edgeRef = useRef<HTMLSpanElement>(null);
+  /** 마지막에 연 줄. 패널을 닫아도 선이 흐리게 남는다 */
+  const lastOpen = useRef<number | null>(null);
+  /** 되돌리기로 돌아올 줄 */
+  const restored = useRef<number | null>(null);
+  /** 앞 결과의 기록 순서와 조건 */
+  const shown = useRef<{ ids: number[]; filter: Filter } | null>(null);
+
+  // 결과가 바뀌면: 조건이 바뀌었으면 자리가 바뀐 줄이 차례로 떠오르고 찾은 말이 한 번 빛난다. 지움·되돌림이면 그 줄만 (접힘은 지울 때)
+  useLayoutEffect(() => {
+    if (!got) return;
+    const before = shown.current;
+    shown.current = { ids: got.r.items.slice(0, 200).map((r) => r.id), filter: got.filter };
+    const root = daysRef.current;
+    if (!before || !root) return; // 처음 그릴 때는 그대로
+    if (before.filter !== got.filter) {
+      enterRows(root, before.ids);
+      if (got.filter.keyword && got.filter.keyword !== before.filter.keyword) pulseMarks(root);
+    } else if (restored.current !== null) {
+      foldBack(root.querySelector<HTMLElement>(`.lr[data-id="${restored.current}"]`));
+      restored.current = null;
+    }
+  }, [got]);
+
+  useLayoutEffect(() => {
+    if (props.open) lastOpen.current = props.open.id;
+    const edge = edgeRef.current;
+    if (!edge) return;
+    const id = lastOpen.current;
+    placeEdge(edge, id === null ? null : daysRef.current?.querySelector<HTMLElement>(`.lr[data-id="${id}"]`) ?? null, !!props.open);
+  }, [props.open, got]);
+
   const onDeleted = useCallback(
     (r: RecordRow) => {
+      lastOpen.current = null;
       props.setOpen(null);
-      setReload((n) => n + 1);
+      // 지운 줄이 제자리에서 접힌 뒤 다시 읽는다
+      foldAway(daysRef.current?.querySelector<HTMLElement>(`.lr[data-id="${r.id}"]`), () => setReload((n) => n + 1));
       props.toast({
         title: `${r.student.name} 학생 기록을 휴지통으로 옮겼어요`,
         detail: "30일 동안은 설정 › 휴지통에서 되돌릴 수 있어요",
@@ -174,7 +212,10 @@ export function Logs(props: {
           label: "되돌리기",
           keys: "Ctrl+Z",
           onClick: () => {
-            void api.recordRestore(r.id).then(() => setReload((n) => n + 1));
+            void api.recordRestore(r.id).then(() => {
+              restored.current = r.id;
+              setReload((n) => n + 1);
+            });
           },
         },
       });
@@ -272,14 +313,21 @@ export function Logs(props: {
         <div className="sumline">
           <span>
             {label}
-            {nFilters > 0 && ` · 필터 ${nFilters}개`} <b>{res.total}건</b>
+            {nFilters > 0 && ` · 필터 ${nFilters}개`}{" "}
+            <b>
+              <Count n={res.total} />건
+            </b>
           </span>
           {res.by_category.length > 0 && <span className="bar" aria-hidden="true" />}
           <span className="cats">
             {res.by_category.map((c, i) => (
               <span key={c.id}>
                 {i > 0 && <span className="sep"> · </span>}
-                {c.name} <b className="n">{c.count}</b>
+                {c.name}{" "}
+                <b className="n">
+                  {/* 새로 생긴 분류는 0에서 (처음 그릴 때는 바로) */}
+                  <Count n={c.count} from={shown.current ? 0 : c.count} />
+                </b>
               </span>
             ))}
           </span>
@@ -305,7 +353,8 @@ export function Logs(props: {
       )}
 
       {res && res.items.length > 0 && (
-        <div className="days">
+        <div className="days" ref={daysRef}>
+          <span className="seledge" ref={edgeRef} aria-hidden="true" />
           {days.map(({ day, rows }) => (
             <section key={day} aria-label={dayTitle(day)}>
               <div className="dayh">
@@ -318,6 +367,7 @@ export function Logs(props: {
                   <button
                     key={r.id}
                     type="button"
+                    data-id={r.id}
                     className={`lr ${props.highlight.includes(r.id) ? "new" : ""} ${props.open?.id === r.id ? "sel" : ""}`}
                     style={props.highlight.includes(r.id) ? ({ "--i": props.highlight.indexOf(r.id) } as React.CSSProperties) : undefined}
                     onClick={() => props.setOpen({ id: r.id })}
@@ -332,7 +382,7 @@ export function Logs(props: {
                       {r.categories.length > 1 && <span className="more2"> 외 {r.categories.length - 1}</span>}
                     </span>
                     <span className="cc">
-                      <Mark text={r.chief_complaint ?? ""} word={view.keyword.trim()} />
+                      <Mark text={r.chief_complaint ?? ""} word={got?.filter.keyword ?? ""} />
                     </span>
                     <span className="act">
                       {r.actions.join(", ")}
@@ -355,7 +405,7 @@ export function Logs(props: {
 
       {res && res.items.length === 0 &&
         (props.noRecords && !narrowed ? (
-          <EmptyCard icon={ICON_XL} title="아직 상담 기록이 없어요" sub="첫 상담을 기록하거나, 엑셀로 쓰던 기록을 한꺼번에 가져올 수 있어요">
+          <EmptyCard className="rise" icon={ICON_XL} title="아직 상담 기록이 없어요" sub="첫 상담을 기록하거나, 엑셀로 쓰던 기록을 한꺼번에 가져올 수 있어요">
             <button type="button" className="b1 sm" onClick={props.onNew}>
               첫 상담 기록하기
             </button>
@@ -364,13 +414,14 @@ export function Logs(props: {
             </button>
           </EmptyCard>
         ) : narrowed ? (
-          <EmptyCard icon={ICON_FIND} title="조건에 맞는 기록이 없어요" sub={describe(view, cats, acts)}>
+          <EmptyCard className="rise" icon={ICON_FIND} title="조건에 맞는 기록이 없어요" sub={describe(view, cats, acts)}>
             <button type="button" className="b2 sm" onClick={clearNarrow}>
               {view.keyword.trim() && nFilters === 0 ? "검색 지우기" : "필터 끄기"}
             </button>
           </EmptyCard>
         ) : view.period === "today" ? (
           <EmptyCard
+            className="rise"
             icon={ICON_PEN}
             title="오늘은 아직 기록이 없어요"
             sub={
@@ -380,7 +431,7 @@ export function Logs(props: {
             }
           />
         ) : (
-          <EmptyCard icon={ICON_PEN} title="이 기간에는 기록이 없어요" sub={periodLabel(view)} />
+          <EmptyCard className="rise" icon={ICON_PEN} title="이 기간에는 기록이 없어요" sub={periodLabel(view)} />
         ))}
 
       {props.open && (
@@ -554,7 +605,7 @@ function FilterPopover(props: {
             초기화
           </button>
           <button type="button" className="b1 sm" onClick={props.onClose}>
-            결과 {props.total}건 보기
+            결과 <Count n={props.total} />건 보기
           </button>
         </div>
       </div>
