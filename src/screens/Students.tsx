@@ -6,6 +6,7 @@ import {
   seatLabel,
   sexLabel,
   statusLabel,
+  type LinkOptions,
   type RosterRow,
   type Sex,
   type Status,
@@ -403,21 +404,33 @@ function StudentPanel(props: { row: RosterRow; onClose: () => void; onHistory: (
   const [busy, setBusy] = useState(false);
 
   const [past, setPast] = useState<Student | null>(null);
+  const [links, setLinks] = useState<LinkOptions | null>(null);
+  const [relinking, setRelinking] = useState(false);
+  const [reloadPast, setReloadPast] = useState(0);
 
   useEffect(() => {
     setEdit(false);
     setD(toDraft(s));
     setErr(null);
+    setRelinking(false);
+  }, [s]);
+
+  useEffect(() => {
     setPast(null);
+    setLinks(null);
     let alive = true;
     api
       .studentHistory(s.id)
       .then((h) => alive && setPast(h.past[0] ?? null))
       .catch(() => undefined);
+    api
+      .studentLinkOptions(s.id)
+      .then((o) => alive && setLinks(o))
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [s]);
+  }, [s, reloadPast]);
 
   async function save() {
     const bad = check(d);
@@ -490,7 +503,30 @@ function StudentPanel(props: { row: RosterRow; onClose: () => void; onHistory: (
             {info("학년·반·번호", seatLabel(s))}
             {info("성별", sexLabel(s.sex))}
             {info("상태", statusLabel(s.status))}
-            {past && info("지난 학년도", `${past.school_year}학년도 ${seatLabel(past)}`.trim())}
+            {(past || (links && links.options.length > 0)) && (
+              <div className={`drow ${relinking ? "open" : ""}`}>
+                <span className="dl">지난 학년도</span>
+                <span className="dv lrow">
+                  <span className={past ? "" : "none"}>{past ? `${past.school_year}학년도 ${seatLabel(past)}`.trim() : "이어진 학생 없음"}</span>
+                  {!relinking && links && links.options.length > 0 && (
+                    <button type="button" className="tbtn" onClick={() => setRelinking(true)}>
+                      바꾸기
+                    </button>
+                  )}
+                </span>
+              </div>
+            )}
+            {relinking && links && (
+              <Relink
+                student={s}
+                links={links}
+                onCancel={() => setRelinking(false)}
+                onDone={() => {
+                  setRelinking(false);
+                  setReloadPast((n) => n + 1);
+                }}
+              />
+            )}
           </div>
           <div className="p-hist">
             <span>
@@ -533,6 +569,74 @@ function StudentPanel(props: { row: RosterRow; onClose: () => void; onHistory: (
         </div>
       )}
     </SidePanel>
+  );
+}
+
+/** 잘못 이은 지난 학년도 학생 바로잡기 (12-20 김지안). 줄 아래로 펼쳐서 작년 같은 이름 학생 중에 고른다 */
+function Relink(props: { student: Student; links: LinkOptions; onCancel: () => void; onDone: () => void }) {
+  const cur = props.links.current?.id ?? null;
+  const [pick, setPick] = useState<number | null>(cur);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const chosen = props.links.options.find((o) => o.student.id === pick);
+  const swap = chosen?.linked_to ?? null;
+  const curSeat = props.links.current ? seatLabel(props.links.current) || "번호 없음" : null;
+
+  async function save() {
+    if (pick === cur) return props.onCancel();
+    setBusy(true);
+    setErr(null);
+    try {
+      await api.studentRelink(props.student.id, pick);
+      props.onDone();
+    } catch {
+      setBusy(false);
+      setErr("바꾸지 못했어요. 다시 해 주세요.");
+    }
+  }
+
+  return (
+    <div className="relink">
+      <p className="rl-q">{props.student.school_year - 1}학년도의 어느 {props.student.name} 학생과 같은 학생인가요?</p>
+      <div className="locs" role="radiogroup" aria-label="지난 학년도 학생">
+        {props.links.options.map((o) => (
+          <button key={o.student.id} type="button" role="radio" aria-checked={pick === o.student.id} className="loc" onClick={() => setPick(o.student.id)}>
+            <span className="rd" aria-hidden="true" />
+            <span className="lt">
+              <span>{seatLabel(o.student) || "번호 없음"}</span>
+              <span className="muted small">
+                {o.student.id === cur
+                  ? "지금 이 학생과 이어져 있어요"
+                  : o.linked_to
+                    ? `지금 ${seatLabel(o.linked_to) || "번호 없음"} ${o.linked_to.name}과 이어져 있어요`
+                    : "이어진 학생 없음"}
+              </span>
+            </span>
+          </button>
+        ))}
+        <button type="button" role="radio" aria-checked={pick === null} className="loc" onClick={() => setPick(null)}>
+          <span className="rd" aria-hidden="true" />
+          <span className="lt">
+            <span>같은 학생이 없어요</span>
+            <span className="muted small">새로 온 학생으로 둬요</span>
+          </span>
+        </button>
+      </div>
+      {swap && pick !== cur && (
+        <p className="rl-note">
+          저장하면 {seatLabel(swap) || "번호 없음"} {swap.name} 학생은 {curSeat ? `${curSeat} 학생과 이어져요` : "이어진 학생이 없어져요"}. 상담 기록은 옮겨지지 않아요.
+        </p>
+      )}
+      <div className="xbtns">
+        {err && <span className="err2" role="alert">{err}</span>}
+        <button type="button" className="lnk mute" onClick={props.onCancel}>
+          취소
+        </button>
+        <button type="button" className="b1 sm" disabled={busy || pick === cur} onClick={() => void save()}>
+          저장
+        </button>
+      </div>
+    </div>
   );
 }
 

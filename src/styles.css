@@ -1102,3 +1102,14 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .segrow .segs button { flex: none; height: 34px; padding: 0 14px; border: 1px solid var(--field); border-radius: 999px; background: #fff; font-size: 14px; }
 .segrow .segs button:hover { border-color: #B9B3E3; color: var(--text); }
 .segrow .segs button[aria-checked="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); }
+
+/* 학생 패널 › 지난 학년도 바꾸기 (12-20): 줄 아래로 펼침 */
+.dv.lrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dv.lrow .none { color: var(--faint); }
+.dv.lrow .tbtn { flex: none; }
+.drow.open { background: #FBFAFF; }
+.relink { padding: 4px 0 16px; border-top: 1px solid var(--line-soft); background: #FBFAFF; }
+.relink .rl-q { margin: 12px 0 10px; font-size: 14px; color: var(--sub); }
+.relink .loc { background: #fff; }
+.relink .rl-note { margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 20px; }
+.relink .xbtns { margin-top: 14px; }

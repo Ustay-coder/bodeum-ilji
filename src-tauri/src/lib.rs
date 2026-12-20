@@ -167,6 +167,8 @@ pub fn run() {
             commands::student_list,
             commands::student_update,
             commands::student_set_status,
+            commands::student_link_options,
+            commands::student_relink,
             commands::onboarding_done,
             commands::student_search,
             commands::students_get,

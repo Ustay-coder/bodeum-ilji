@@ -132,6 +132,18 @@ pub fn student_set_status(db: State<'_, AppDb>, id: i64, status: Status) -> AppR
     with_db(&db, |c| students::set_status(c, id, status))
 }
 
+/// 지난 학년도 학생 바꾸기 후보 (잘못 이은 학생 바로잡기, 12-20)
+#[tauri::command]
+pub fn student_link_options(db: State<'_, AppDb>, id: i64) -> AppResult<students::LinkOptions> {
+    with_db(&db, |c| students::link_options(c, id))
+}
+
+/// 지난 학년도 학생을 바꾸거나 끊는다. 고른 학생이 다른 학생과 이어져 있으면 서로 바꾼다
+#[tauri::command]
+pub fn student_relink(db: State<'_, AppDb>, id: i64, prev_id: Option<i64>) -> AppResult<Student> {
+    with_db(&db, |c| students::relink(c, id, prev_id))
+}
+
 /// 첫 실행 안내를 마침 (명부 없이 먼저 시작하기, FR-B06)
 #[tauri::command]
 pub fn onboarding_done(db: State<'_, AppDb>) -> AppResult<()> {

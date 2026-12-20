@@ -47,6 +47,8 @@ export type Sex = "F" | "M";
 export type LinkAsk = { key: number; student: StudentInput; candidates: Student[] };
 export type ImportPreview = { has_prev_year: boolean; linked: number; fresh: number; ask: LinkAsk[]; by_grade: [number, number][] };
 export type LinkChoice = { key: number; prev_id: number | null };
+/** 지난 학년도 학생 바꾸기 후보 (잘못 이은 학생 바로잡기) */
+export type LinkOptions = { current: Student | null; options: { student: Student; linked_to: Student | null }[] };
 export type ClassCount = { grade: number; class_no: number; count: number };
 
 /** 인쇄 첫 쪽 결재란 (FR-E05). 처음엔 켜짐, 담당·부장 */
@@ -166,6 +168,8 @@ export const api = {
   schoolYears: () => invoke<YearCount[]>("school_years"),
   studentUpdate: (id: number, input: StudentInput) => invoke<Student>("student_update", { id, input }),
   studentSetStatus: (id: number, status: Status) => invoke<Student>("student_set_status", { id, status }),
+  studentLinkOptions: (id: number) => invoke<LinkOptions>("student_link_options", { id }),
+  studentRelink: (id: number, prevId: number | null) => invoke<Student>("student_relink", { id, prevId }),
   // S7 내보내기·인쇄 (UI-08). 시간대는 PC 기준으로 엑셀 일시를 쓴다
   exportXlsx: (filter: Filter, path: string) =>
     invoke<number>("export_xlsx", { filter, path, utcOffsetMin: -new Date().getTimezoneOffset() }),

@@ -336,6 +336,78 @@ pub fn set_prev(conn: &Connection, id: i64, prev_id: Option<i64>) -> AppResult<(
     Ok(())
 }
 
+/// 지난 학년도 학생 바꾸기 후보 하나: 작년 같은 이름 학생과, 그 학생이 지금 이어진 올해 학생
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LinkOption {
+    pub student: Student,
+    pub linked_to: Option<Student>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LinkOptions {
+    pub current: Option<Student>,
+    pub options: Vec<LinkOption>,
+}
+
+fn prev_of(conn: &Connection, id: i64) -> AppResult<Option<i64>> {
+    Ok(conn
+        .query_row("SELECT prev_id FROM student WHERE id = ?1", [id], |r| r.get(0))
+        .optional()?
+        .flatten())
+}
+
+fn linked_from(conn: &Connection, prev_id: i64, except: i64) -> AppResult<Option<Student>> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM student WHERE prev_id = ?1 AND id != ?2 ORDER BY id LIMIT 1"),
+            (prev_id, except),
+            row_to_student,
+        )
+        .optional()?)
+}
+
+/// 잘못 이은 작년 학생을 바로잡을 때 고를 후보 (12-20 김지안): 지난 학년도의 같은 이름 학생
+pub fn link_options(conn: &Connection, id: i64) -> AppResult<LinkOptions> {
+    let s = get(conn, id)?;
+    let current = match prev_of(conn, id)? {
+        Some(p) => Some(get(conn, p)?),
+        None => None,
+    };
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {COLUMNS} FROM student WHERE school_year = ?1 AND name = ?2 ORDER BY {}",
+        seat_order("")
+    ))?;
+    let cands: Vec<Student> = stmt
+        .query_map((s.school_year - 1, &s.name), row_to_student)?
+        .collect::<Result<_, _>>()?;
+    let mut options = Vec::with_capacity(cands.len());
+    for c in cands {
+        let linked_to = linked_from(conn, c.id, id)?;
+        options.push(LinkOption { student: c, linked_to });
+    }
+    Ok(LinkOptions { current, options })
+}
+
+/// 지난 학년도 학생을 바꾼다 (None = 잇지 않음). 고른 작년 학생이 다른 올해 학생과 이어져 있으면
+/// 그 학생은 이 학생이 원래 이어져 있던 작년 학생과 서로 바꾼다. 상담 기록은 옮기지 않는다
+pub fn relink(conn: &mut Connection, id: i64, prev_id: Option<i64>) -> AppResult<Student> {
+    let tx = conn.transaction()?;
+    let s = get(&tx, id)?;
+    let old = prev_of(&tx, id)?;
+    if let Some(p) = prev_id {
+        let ps = get(&tx, p)?;
+        if ps.school_year != s.school_year - 1 {
+            return Err(AppError::Validation { field: "prev_id" });
+        }
+        if let Some(other) = linked_from(&tx, p, id)? {
+            set_prev(&tx, other.id, old)?;
+        }
+    }
+    set_prev(&tx, id, prev_id)?;
+    tx.commit()?;
+    get(conn, id)
+}
+
 /// 이 학생과 이어진 지난 학년도 학생들 (가까운 해부터). 고리가 생겨도 멈춘다.
 pub fn past_ids(conn: &Connection, id: i64) -> AppResult<Vec<i64>> {
     let mut out: Vec<i64> = Vec::new();
@@ -640,5 +712,31 @@ pub(crate) mod tests {
         set_school_name(&c, "한빛중학교").unwrap();
         assert_eq!(school_name(&c).unwrap().as_deref(), Some("한빛중학교"));
         assert!(set_school_name(&c, "  ").is_err());
+    }
+
+    #[test]
+    fn relink_swaps_a_wrong_new_year_link() {
+        let mut c = db();
+        let y = |yr: i64, g: i64, cl: i64, n: i64| {
+            let mut s = input(g, cl, n, "가상민준");
+            s.school_year = yr;
+            create(&c, &s).unwrap()
+        };
+        let a = y(2026, 2, 1, 7);
+        let b = y(2026, 2, 4, 12);
+        let x = y(2027, 3, 2, 7);
+        let z = y(2027, 3, 1, 2);
+        set_prev(&c, x.id, Some(a.id)).unwrap(); // 잘못 이음
+        set_prev(&c, z.id, Some(b.id)).unwrap();
+        let o = link_options(&c, x.id).unwrap();
+        assert_eq!(o.current.as_ref().map(|s| s.id), Some(a.id));
+        assert_eq!(o.options.len(), 2);
+        assert_eq!(o.options[1].linked_to.as_ref().map(|s| s.id), Some(z.id));
+        relink(&mut c, x.id, Some(b.id)).unwrap();
+        assert_eq!(past_ids(&c, x.id).unwrap(), vec![b.id]);
+        assert_eq!(past_ids(&c, z.id).unwrap(), vec![a.id], "서로 바뀜");
+        relink(&mut c, x.id, None).unwrap();
+        assert!(past_ids(&c, x.id).unwrap().is_empty());
+        assert!(relink(&mut c, x.id, Some(z.id)).is_err(), "같은 학년도와는 못 이음");
     }
 }
