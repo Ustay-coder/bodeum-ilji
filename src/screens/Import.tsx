@@ -16,7 +16,7 @@ export type Registered = { count: number; linked: number; year: number };
 /**
  * UI-07 학생 명부 가져오기 (UI 시안 01~03): ① 명부 올리기 → ② 이름 열 → ③ 등록 (FR-B03, FR-B06).
  * 학생은 이름만 받는다 (12-19 김지안). 학년·반·번호·성별 열은 읽지 않는다.
- * 사이드바 없는 단계 화면. 학년도는 오늘 날짜로 정하고 1·2월에만 새 학년도 명부인지 묻는다.
+ * 사이드바 없는 단계 화면. 학년도는 오늘 날짜로 정하고 12·1·2월에만 새 학년도 명부인지 묻는다.
  */
 export function Import(props: {
   first: boolean;
@@ -334,9 +334,19 @@ function ConfirmStep(props: {
   onDone: (r: Registered) => void;
 }) {
   const base = useMemo(() => currentSchoolYear(), []);
-  // 1·2월에 가져오면 새 학년도 명부일 가능성이 커서 묻는다 (기본: 새 학년도)
-  const askYear = useMemo(() => new Date().getMonth() + 1 <= 2, []);
-  const [year, setYear] = useState(askYear ? base + 1 : base);
+  // 12·1·2월에 가져오면 새 학년도 반 편성 명부일 수 있어서 묻는다 (12-20 12월 추가).
+  // 기본: 이번 학년도 명부가 이미 있으면 새 학년도, 없으면(처음 설치) 이번 학년도
+  const askYear = useMemo(() => [12, 1, 2].includes(new Date().getMonth() + 1), []);
+  const [year, setYear] = useState(base);
+  useEffect(() => {
+    if (!askYear) return;
+    api
+      .schoolYears()
+      .then((ys) => {
+        if (ys.some((y) => y.school_year === base && y.enrolled + y.inactive > 0)) setYear(base + 1);
+      })
+      .catch(() => undefined);
+  }, [askYear, base]);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [picks, setPicks] = useState<Record<number, number | null>>({});
   const [busy, setBusy] = useState(false);
