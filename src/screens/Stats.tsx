@@ -1,17 +1,27 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api, currentSchoolYear, type StatClass, type StatCount, type Stats as S } from "../api";
-import { type ShowToast } from "../components/Ui";
+import { useEsc, type ShowToast } from "../components/Ui";
 import { Count } from "./listMotion";
 
 /** 학년도 달 순서 3월 ~ 다음 해 2월 */
 const MONTHS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2];
 
-function rangeOf(year: number, month: number | null): { from: number; to: number } {
-  if (month === null) return { from: new Date(year, 2, 1).getTime(), to: new Date(year + 1, 2, 1).getTime() };
-  const y = month >= 3 ? year : year + 1;
-  return { from: new Date(y, month - 1, 1).getTime(), to: new Date(y, month, 1).getTime() };
+/** 기간: 1년 전체 · 1학기(3~8월) · 2학기(9~다음 해 2월) · 한 달 */
+type Span = { kind: "year" } | { kind: "sem"; n: 1 | 2 } | { kind: "month"; m: number };
+
+/** 학년도 안 k번째 달(0 = 3월)의 첫날 */
+const monthStart = (year: number, k: number) => new Date(year, 2 + k, 1).getTime();
+
+function rangeOf(year: number, sp: Span): { from: number; to: number } {
+  if (sp.kind === "year") return { from: monthStart(year, 0), to: monthStart(year, 12) };
+  if (sp.kind === "sem") return sp.n === 1 ? { from: monthStart(year, 0), to: monthStart(year, 6) } : { from: monthStart(year, 6), to: monthStart(year, 12) };
+  const k = MONTHS.indexOf(sp.m);
+  return { from: monthStart(year, k), to: monthStart(year, k + 1) };
 }
+
+const spanName = (sp: Span) => (sp.kind === "year" ? "1년 전체" : sp.kind === "sem" ? `${sp.n}학기` : `${sp.m}월`);
+const spanNote = (sp: Span) => (sp.kind === "year" ? "3월~다음 해 2월" : sp.kind === "sem" ? (sp.n === 1 ? "3월~8월" : "9월~다음 해 2월") : "");
 
 /**
  * UI-14 통계 (PRD v0.5 FR-J05). 학년도와 달을 고르면 상담 분류별·조치별·반별 건수와 학생 수, 응급 후송 건수를 표로 본다.
@@ -22,7 +32,8 @@ export function Stats(props: { toast: ShowToast }) {
   const cur = currentSchoolYear();
   const [years, setYears] = useState<number[]>([cur]);
   const [year, setYear] = useState(cur);
-  const [month, setMonth] = useState<number | null>(null);
+  const [span, setSpan] = useState<Span>({ kind: "year" });
+  const [menu, setMenu] = useState<"year" | "month" | null>(null);
   const [st, setSt] = useState<S | null>(null);
   const [error, setError] = useState(false);
 
@@ -33,7 +44,7 @@ export function Stats(props: { toast: ShowToast }) {
       .catch(() => undefined);
   }, [cur]);
   useEffect(() => {
-    const r = rangeOf(year, month);
+    const r = rangeOf(year, span);
     let live = true;
     api
       .stats(r.from, r.to)
@@ -42,13 +53,13 @@ export function Stats(props: { toast: ShowToast }) {
     return () => {
       live = false;
     };
-  }, [year, month]);
+  }, [year, span]);
 
-  const period = `${year}학년도${month === null ? "" : ` ${month}월`}`;
+  const period = `${year}학년도 ${spanName(span)}`;
   async function exportXlsx() {
     const path = await save({ defaultPath: `보건실통계_${period.replace(/\s/g, "_")}.xlsx`, filters: [{ name: "엑셀", extensions: ["xlsx"] }] }).catch(() => null);
     if (!path) return;
-    const r = rangeOf(year, month);
+    const r = rangeOf(year, span);
     api
       .statsExport(r.from, r.to, period, path)
       .then(() => props.toast({ title: `${period} 통계를 엑셀로 저장했어요`, ms: 3000 }))
@@ -65,32 +76,88 @@ export function Stats(props: { toast: ShowToast }) {
   return (
     <>
       <h1 className="h1">통계</h1>
-      {/* 기간 한 줄: 큰 범위(학년도) → 작은 범위(달). 일지 목록 기간 탭과 같은 모양 */}
+      {/* 기간 한 줄 (12-21 김지안 "달 필터가 너무 많아 복잡"): 학년도 고르기 + 탭 넷(1년 전체·1학기·2학기·달 ▾). 달은 눌러서 3×4 판에서 고른다 */}
       <div className="lbar stbar">
         <span className="stperiod">
-          <label className="stsel">
-            <select className="in" value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="학년도">
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  {y}학년도
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className="tabs2 sttabs" role="tablist" aria-label="달">
-            <button type="button" role="tab" aria-selected={month === null} onClick={() => setMonth(null)}>
+          <span className="ddwrap">
+            <button type="button" className="ddbtn" aria-haspopup="listbox" aria-expanded={menu === "year"} onClick={() => setMenu(menu === "year" ? null : "year")}>
+              {year}학년도
+              {CHEVRON}
+            </button>
+            {menu === "year" && (
+              <Menu onClose={() => setMenu(null)}>
+                <div className="pop menu ddmenu" role="listbox" aria-label="학년도">
+                  {years.map((y) => (
+                    <button
+                      key={y}
+                      type="button"
+                      role="option"
+                      aria-selected={y === year}
+                      autoFocus={y === year}
+                      onClick={() => {
+                        setYear(y);
+                        setMenu(null);
+                      }}
+                    >
+                      <span>{y}학년도</span>
+                      {y === cur && <span className="muted small">이번 학년도</span>}
+                    </button>
+                  ))}
+                </div>
+              </Menu>
+            )}
+          </span>
+          <span className="tabs2" role="tablist" aria-label="기간">
+            <button type="button" role="tab" aria-selected={span.kind === "year"} onClick={() => setSpan({ kind: "year" })}>
               1년 전체
             </button>
-            {MONTHS.map((m) => (
-              <button key={m} type="button" role="tab" aria-selected={month === m} onClick={() => setMonth(m)}>
-                {m}월
+            {([1, 2] as const).map((n) => (
+              <button key={n} type="button" role="tab" aria-selected={span.kind === "sem" && span.n === n} onClick={() => setSpan({ kind: "sem", n })}>
+                {n}학기
               </button>
             ))}
+            <span className="ddwrap">
+              <button
+                type="button"
+                role="tab"
+                className="ddtab"
+                aria-selected={span.kind === "month"}
+                aria-haspopup="dialog"
+                aria-expanded={menu === "month"}
+                onClick={() => setMenu(menu === "month" ? null : "month")}
+              >
+                {span.kind === "month" ? `${span.m}월` : "달 고르기"}
+                {CHEVRON}
+              </button>
+              {menu === "month" && (
+                <Menu onClose={() => setMenu(null)}>
+                  <div className="pop mgrid" role="dialog" aria-label="달 고르기">
+                    {MONTHS.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={span.kind === "month" && span.m === m}
+                        autoFocus={span.kind === "month" ? span.m === m : m === 3}
+                        onClick={() => {
+                          setSpan({ kind: "month", m });
+                          setMenu(null);
+                        }}
+                      >
+                        {m}월
+                      </button>
+                    ))}
+                  </div>
+                </Menu>
+              )}
+            </span>
           </span>
         </span>
       </div>
       <div className="msum stsum">
-        <span>{month === null ? `${year}학년도 1년 (3월~다음 해 2월)` : `${year}학년도 ${month}월`}</span>
+        <span>
+          {year}학년도 <b>{spanName(span)}</b>
+          {spanNote(span) && <span className="muted"> ({spanNote(span)})</span>}
+        </span>
         <span className="msum-r">
           <button type="button" className="tlink plain" onClick={exportXlsx}>
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -133,6 +200,23 @@ export function Stats(props: { toast: ShowToast }) {
           <ClassCards rows={st.by_class} />
         </>
       )}
+    </>
+  );
+}
+
+const CHEVRON = (
+  <svg aria-hidden="true" className="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+);
+
+/** 펼친 고르기 판: 바깥을 누르거나 Esc면 닫힌다 */
+function Menu(props: { onClose: () => void; children: ReactNode }) {
+  useEsc(props.onClose);
+  return (
+    <>
+      <div className="clickaway" onClick={props.onClose} />
+      {props.children}
     </>
   );
 }
