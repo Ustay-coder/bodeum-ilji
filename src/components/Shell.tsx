@@ -83,7 +83,7 @@ export function Shell(props: {
           "약품 현황",
           "nav",
           props.medBadge ? (
-            <span className="badge" title={`유통기한이 가까운 약품 ${props.medBadge}가지`} aria-label={`유통기한이 가까운 약품 ${props.medBadge}가지`}>
+            <span key={props.medBadge} className="badge" title={`유통기한이 가까운 약품 ${props.medBadge}가지`} aria-label={`유통기한이 가까운 약품 ${props.medBadge}가지`}>
               {props.medBadge}
             </span>
           ) : undefined,

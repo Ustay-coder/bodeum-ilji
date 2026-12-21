@@ -54,7 +54,7 @@ export function TransportFlow(props: { onClose: () => void; onSaved: (t: Transpo
   const go = useCallback(
     (to: number) => {
       const next = Math.max(0, Math.min(5, to));
-      if (next !== step) leaving.current = snapshot(root.current, step, next);
+      if (next !== step) leaving.current = snapshot(root.current, step, next, [3]);
       setDir(to >= step ? "fwd" : "bwd");
       setStep(next);
     },

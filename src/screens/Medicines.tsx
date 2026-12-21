@@ -54,6 +54,12 @@ export function DrugLookup(props: { name: string; site: string; onFail: () => vo
       aria-label={`${props.name} 약품 정보 찾기 (${props.site})`}
       onClick={(e) => {
         e.stopPropagation();
+        // 눌렀다는 것이 바로 보이게: 돋보기가 한 번 커졌다 돌아오며 보라로 물든다 (브라우저는 따로 뜬다)
+        if (!reducedMotion())
+          e.currentTarget.animate(
+            [{ transform: "none" }, { transform: "scale(1.25) rotate(-8deg)", color: "#5548A8", offset: 0.4 }, { transform: "none" }],
+            { duration: 360, easing: "cubic-bezier(.3,.7,.2,1)" },
+          );
         api.drugInfoOpen(props.name).catch(props.onFail);
       }}
       onKeyDown={(e) => e.stopPropagation()}
@@ -161,6 +167,16 @@ export function Medicines(props: {
       // 처음 그릴 때·쪽을 넘길 때: 재고 막대가 0에서 차고, 넘긴 쪽이면 줄이 그쪽에서 들어온다
       if (before) slideRows(all.filter((el) => !mine.includes(el)), cur > before.cur ? 24 : -24);
       fillGauges(root.querySelectorAll<HTMLElement>(".gauge i"));
+      // 처음 열 때: 유통기한 꼬리표가 막대가 찬 뒤 차례로 톡 나타난다 (알림 줄에서 왔으면 눈이 바로 간다)
+      if (!before && !reducedMotion())
+        root.querySelectorAll<HTMLElement>(".dday").forEach((el, j) =>
+          el.animate([{ transform: "scale(.6)", opacity: 0 }, { transform: "scale(1.08)", opacity: 1, offset: 0.6 }, { transform: "none" }], {
+            duration: 300,
+            delay: 220 + Math.min(j, 9) * 40,
+            easing: "cubic-bezier(.3,.7,.2,1)",
+            fill: "backwards",
+          }),
+        );
     }
     const one = mine.length === 1 ? mine[0] : null;
     if (one) {
@@ -379,6 +395,7 @@ export function Medicines(props: {
         <MedicinePanel
           key={editing?.id ?? "new"}
           med={editing}
+          expiryDays={props.expiryDays}
           onClose={closePanel}
           onSaved={(m, created) => {
             const old = editing;
@@ -433,6 +450,15 @@ export function ExpiryBanner(props: { count: number; expired: number; days: numb
   );
 }
 
+/** 패널 유통기한 옆 남은 날: "D-12"·"기한 지남", 알림 기간 밖이면 "312일 남음". 날짜를 바꾸면 톡 나타난다 */
+function ExpiryHint(props: { value: string; days: number }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(props.value)) return null;
+  const d = daysLeft(props.value);
+  if (d === null) return null;
+  const tone = d < 0 ? "over" : d <= Math.max(props.days, 0) ? "soon" : "far";
+  return <span className={`dday ${tone} ddnew`}>{d < 0 ? "기한 지남" : d === 0 ? "오늘까지" : tone === "far" ? `${d.toLocaleString()}일 남음` : `D-${d}`}</span>;
+}
+
 /** 1 2 3 … 9 처럼 쪽 번호 (-1은 줄임표) */
 function pageNums(cur: number, pages: number): number[] {
   if (pages <= 7) return Array.from({ length: pages }, (_, i) => i);
@@ -480,6 +506,7 @@ const qty = (v: string) => (v.trim() === "" ? 0 : Number.parseInt(v, 10));
 /** 약품 고치기·추가 패널 (520 폭, 칸을 위아래로 쌓고 수량은 −/+). 아래 약품 지우기·취소·저장 */
 function MedicinePanel(props: {
   med: Medicine | null;
+  expiryDays: number;
   onClose: () => void;
   onSaved: (m: Medicine, created: boolean) => void;
   onDeleted: (m: Medicine) => void;
@@ -582,20 +609,25 @@ function MedicinePanel(props: {
           hint={changed && m ? `${m.on_hand.toLocaleString()} → ${qty(d.on_hand).toLocaleString()}` : undefined}
         />
         <hr className="mdiv" />
-        <label className="sfield" style={{ width: 220 }}>
+        {/* 유통기한과 비고는 한 묶음. 날짜를 고르면 옆에 남은 날이 바로 보인다 (표와 같은 꼬리표) */}
+        <div className="sfield">
           <span className="sl">
             유통기한<em className="opt">선택</em>
           </span>
-          <input
-            className="in"
-            type="date"
-            min="2000-01-01"
-            max="2100-12-31"
-            value={d.expires_on}
-            onChange={(e) => setD({ ...d, expires_on: e.target.value })}
-          />
-        </label>
-        <hr className="mdiv" />
+          <span className="expline">
+            <input
+              className="in"
+              type="date"
+              min="2000-01-01"
+              max="2100-12-31"
+              style={{ width: 220 }}
+              value={d.expires_on}
+              aria-label="유통기한"
+              onChange={(e) => setD({ ...d, expires_on: e.target.value })}
+            />
+            <ExpiryHint key={d.expires_on} value={d.expires_on} days={props.expiryDays} />
+          </span>
+        </div>
         <label className="sfield">
           <span className="sl">
             비고<em className="opt">선택</em>

@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api, isAppError, seatShort, TRANSPORT_METHODS, type Student, type Transport, type TransportInput } from "../api";
 import { Kbd, PENCIL } from "../components/Brand";
 import { ConfirmDialog, EmptyCard, SidePanel, useEsc, type ShowToast } from "../components/Ui";
 import { hm, md, pad } from "../time";
-import { foldAway, landRow } from "./listMotion";
+import { Count, enterRows, flashCells, foldAway, landRow, slideRows } from "./listMotion";
 
 const PAGE = 10;
 
@@ -41,8 +41,15 @@ export function Transports(props: { toast: ShowToast; /** 단계 화면에서 �
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Transport | null>(null);
   const [n, setN] = useState(0);
+  /** "결과 안 적음"만 보기 */
+  const [todo, setTodo] = useState(false);
   const landing = useRef<number | null>(props.landed ?? null);
+  /** 패널에서 고친 기록: 바뀐 칸만 빛난다 */
+  const changed = useRef<{ id: number; cols: string[] } | null>(null);
   const table = useRef<HTMLDivElement>(null);
+  const drawn = useRef(false);
+  const shownIds = useRef<number[]>([]);
+  const lastPage = useRef(0);
 
   useEffect(() => {
     api
@@ -51,10 +58,27 @@ export function Transports(props: { toast: ShowToast; /** 단계 화면에서 �
       .catch(() => setError(true));
   }, [n]);
 
-  const pages = Math.max(1, Math.ceil((list?.length ?? 0) / PAGE));
-  const cur = Math.min(page, pages - 1);
-  const rows = useMemo(() => (list ?? []).slice(cur * PAGE, cur * PAGE + PAGE), [list, cur]);
   const noResult = (list ?? []).filter((t) => !t.result.trim()).length;
+  const shown = useMemo(() => (todo ? (list ?? []).filter((t) => !t.result.trim()) : (list ?? [])), [list, todo]);
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+  const cur = Math.min(page, pages - 1);
+  const rows = useMemo(() => shown.slice(cur * PAGE, cur * PAGE + PAGE), [shown, cur]);
+  // 결과를 다 적으면 거르기를 푼다
+  useEffect(() => {
+    if (todo && list && noResult === 0) setTodo(false);
+  }, [todo, list, noResult]);
+
+  // 처음 그릴 때와 거르기를 바꿀 때는 새 줄이 위에서부터 차례로 떠오르고, 쪽을 넘기면 넘긴 쪽에서 미끄러져 들어온다
+  useLayoutEffect(() => {
+    const el = table.current;
+    if (!el || !list) return;
+    const ids = rows.map((t) => t.id);
+    if (lastPage.current !== cur && drawn.current) slideRows(el.querySelectorAll<HTMLElement>(".mrow[data-id]"), cur > lastPage.current ? 24 : -24);
+    else enterRows(el, drawn.current ? shownIds.current : [], ".mrow[data-id]");
+    drawn.current = true;
+    shownIds.current = ids;
+    lastPage.current = cur;
+  }, [rows, cur, list]);
 
   // 저장한 기록이 있는 쪽을 열고 그 줄이 내려앉으며 빛난다
   useEffect(() => {
@@ -64,7 +88,11 @@ export function Transports(props: { toast: ShowToast; /** 단계 화면에서 �
     if (i >= 0 && Math.floor(i / PAGE) !== cur) return setPage(Math.floor(i / PAGE));
     landing.current = null;
     const el = table.current?.querySelector<HTMLElement>(`.mrow[data-id="${id}"]`);
-    if (el) landRow(el);
+    if (!el) return;
+    const c = changed.current;
+    changed.current = null;
+    if (c && c.id === id) flashCells(c.cols.map((k) => el.querySelector<HTMLElement>(`.${k}`)).filter((x): x is HTMLElement => !!x));
+    else landRow(el);
   }, [list, cur]);
 
   async function exportXlsx() {
@@ -90,21 +118,38 @@ export function Transports(props: { toast: ShowToast; /** 단계 화면에서 �
     <>
       <h1 className="h1">응급 후송 기록</h1>
       {list === null ? null : list.length === 0 ? (
-        <EmptyCard icon={AMBULANCE} title="아직 후송 기록이 없어요" sub="오른쪽 위 ‘후송 기록’에서 학생·증상·처치·이송 병원을 적고, 다녀온 뒤 결과를 더해 주세요" />
+        <EmptyCard icon={AMBULANCE} title="아직 후송 기록이 없어요" sub="오른쪽 위 ‘새 후송 기록’에서 학생·증상·처치·이송 병원을 적고, 다녀온 뒤 결과를 더해 주세요" />
       ) : (
         <>
           <div className="msum">
             <span>
-              후송 <b>{list.length}</b>건
+              후송{" "}
+              <b>
+                <Count n={list.length} />
+              </b>
+              건
             </span>
-            {noResult > 0 && (
+            {(noResult > 0 || todo) && (
               <>
                 <span className="sep" aria-hidden="true">
                   ·
                 </span>
-                <span>
-                  결과 안 적음 <b className="warn">{noResult}</b>
-                </span>
+                {/* 누르면 결과를 아직 안 적은 기록만. 다시 누르면 전체 (약품 현황 "유통기한 임박"과 같은 모양) */}
+                <button
+                  type="button"
+                  className={`nearchip ${todo ? "on" : ""}`}
+                  aria-pressed={todo}
+                  onClick={() => {
+                    setTodo((v) => !v);
+                    setPage(0);
+                  }}
+                >
+                  결과 안 적음{" "}
+                  <b className="warn">
+                    <Count n={noResult} />
+                  </b>
+                  {todo && <span aria-hidden="true"> ✕</span>}
+                </button>
               </>
             )}
             <span className="msum-r">
@@ -150,10 +195,10 @@ export function Transports(props: { toast: ShowToast; /** 단계 화면에서 �
                 </span>
               </button>
             ))}
-            {list.length > PAGE && (
+            {shown.length > PAGE && (
               <nav className="pager" aria-label="쪽">
                 <span className="muted small">
-                  {list.length}건 중 {cur * PAGE + 1}–{Math.min(list.length, cur * PAGE + PAGE)}
+                  {shown.length}건 중 {cur * PAGE + 1}–{Math.min(shown.length, cur * PAGE + PAGE)}
                 </span>
                 <span className="pbtns">
                   <button type="button" disabled={cur === 0} onClick={() => setPage(cur - 1)}>
@@ -180,9 +225,23 @@ export function Transports(props: { toast: ShowToast; /** 단계 화면에서 �
           onClose={closePanel}
           onSaved={(t, created) => {
             landing.current = t.id;
+            const old = editing;
+            if (old && !created) {
+              const cols: string[] = [];
+              if (old.occurred_at !== t.occurred_at) cols.push("c-when");
+              if (old.student_name !== t.student_name || old.grade !== t.grade || old.class_no !== t.class_no) cols.push("c-who");
+              if (old.symptom !== t.symptom) cols.push("c-sym");
+              if (old.hospital !== t.hospital || old.method !== t.method) cols.push("c-go");
+              if (old.result !== t.result) cols.push("c-res");
+              changed.current = { id: t.id, cols };
+            }
             closePanel();
             setN((k) => k + 1);
-            props.toast({ title: created ? "후송 기록을 넣었어요" : "후송 기록을 고쳤어요", detail: t.student_name, ms: 2500 });
+            props.toast({
+              title: created ? "후송 기록을 넣었어요" : editing && !editing.result.trim() && t.result.trim() ? "결과를 적었어요" : "후송 기록을 고쳤어요",
+              detail: t.student_name,
+              ms: 2500,
+            });
           }}
           onDeleted={(t) => {
             closePanel();
@@ -195,14 +254,14 @@ export function Transports(props: { toast: ShowToast; /** 단계 화면에서 �
   );
 }
 
-/** 오른쪽 위 "+ 후송 기록" */
+/** 오른쪽 위 "+ 새 후송 기록" (일지 목록 "+ 새 상담"과 같은 이름 틀) */
 export function TransportAddButton(props: { onClick: () => void }) {
   return (
     <button type="button" className="bnew" onClick={props.onClick}>
       <span className="plus" aria-hidden="true">
         +
       </span>
-      후송 기록
+      새 후송 기록
     </button>
   );
 }
@@ -222,7 +281,7 @@ const toDraft = (t: Transport | null): Draft => ({
   result: t?.result ?? "",
 });
 
-/** 후송 기록 추가·고치기 패널 (520 폭, 칸을 위아래로). 아래 기록 지우기·취소·저장 */
+/** 후송 기록 고치기·결과 적기 패널 (520 폭, 칸을 위아래로). 묶음: 결과 → 후송(일시·학생·병원·방법) → 증상과 응급 처치. 아래 기록 지우기·취소·저장 */
 function TransportPanel(props: {
   item: Transport | null;
   onClose: () => void;
@@ -284,10 +343,16 @@ function TransportPanel(props: {
         </>
       }
     >
+      {/* 머리: 누구의 어떤 후송인지. 패널 이름("후송 기록 고치기")은 되풀이하지 않는다 */}
       <div className="p-student">
         <div>
-          <div className="p-name">{t ? "후송 기록 고치기" : "응급 후송 기록"}</div>
-          <div className="p-meta">{t ? `마지막 고침 ${md(t.updated_at)}` : "학생만 꼭 넣어 주세요. 결과는 다녀온 뒤 적어도 돼요"}</div>
+          <div className="p-name">
+            {t ? t.student_name : "응급 후송 기록"}
+            {t && seatOf(t) && <span className="p-seat">{seatOf(t)}</span>}
+          </div>
+          <div className="p-meta">
+            {t ? `${md(t.occurred_at)} ${hm(t.occurred_at)} 후송 · 마지막 고침 ${md(t.updated_at)}` : "학생만 꼭 넣어 주세요. 결과는 다녀온 뒤 적어도 돼요"}
+          </div>
         </div>
         <button type="button" className="xbtn" aria-label="닫기" onClick={props.onClose}>
           ✕
@@ -302,21 +367,28 @@ function TransportPanel(props: {
           }
         }}
       >
+        {/* 이 패널을 여는 가장 큰 이유가 다녀온 뒤 결과 적기라 맨 위. 비어 있으면 바로 적을 수 있게 커서를 둔다 */}
+        <label className={`sfield pres ${t && !t.result.trim() ? "todo" : ""}`}>
+          <span className="sl">
+            결과<em className="opt">다녀온 뒤</em>
+          </span>
+          <textarea
+            className="in tarea"
+            rows={3}
+            maxLength={1000}
+            autoFocus={!!t && !t.result.trim()}
+            placeholder="진단, 귀가·복귀 여부, 보호자 연락 등"
+            value={d.result}
+            onChange={(e) => setD({ ...d, result: e.target.value })}
+          />
+        </label>
+        <hr className="mdiv" />
+        <h3 className="pgrp">후송</h3>
         <label className="sfield" style={{ width: 260 }}>
           <span className="sl">일시</span>
           <input className="in" type="datetime-local" value={d.when} onChange={(e) => setD({ ...d, when: e.target.value })} />
         </label>
         <StudentPick draft={d} onChange={(p) => setD({ ...d, ...p })} />
-        <hr className="mdiv" />
-        <label className="sfield">
-          <span className="sl">증상</span>
-          <textarea className="in tarea" rows={2} maxLength={500} placeholder="어디가 어떻게 아팠는지" value={d.symptom} onChange={(e) => setD({ ...d, symptom: e.target.value })} />
-        </label>
-        <label className="sfield">
-          <span className="sl">응급 처치</span>
-          <textarea className="in tarea" rows={2} maxLength={500} placeholder="보건실에서 한 조치" value={d.first_aid} onChange={(e) => setD({ ...d, first_aid: e.target.value })} />
-        </label>
-        <hr className="mdiv" />
         <label className="sfield">
           <span className="sl">
             이송 병원<em className="opt">선택</em>
@@ -336,11 +408,14 @@ function TransportPanel(props: {
           </span>
         </div>
         <hr className="mdiv" />
+        <h3 className="pgrp">증상과 응급 처치</h3>
         <label className="sfield">
-          <span className="sl">
-            결과<em className="opt">다녀온 뒤</em>
-          </span>
-          <textarea className="in tarea" rows={3} maxLength={1000} placeholder="진단, 귀가·복귀 여부, 보호자 연락 등" value={d.result} onChange={(e) => setD({ ...d, result: e.target.value })} />
+          <span className="sl">증상</span>
+          <textarea className="in tarea" rows={2} maxLength={500} placeholder="어디가 어떻게 아팠는지" value={d.symptom} onChange={(e) => setD({ ...d, symptom: e.target.value })} />
+        </label>
+        <label className="sfield">
+          <span className="sl">응급 처치</span>
+          <textarea className="in tarea" rows={2} maxLength={500} placeholder="보건실에서 한 조치" value={d.first_aid} onChange={(e) => setD({ ...d, first_aid: e.target.value })} />
         </label>
         {err && (
           <p className="err2" role="alert">

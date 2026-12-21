@@ -1356,7 +1356,7 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .nearchip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: 999px; background: #fdf0e6; font: inherit; font-size: 14px; color: var(--text); cursor: pointer; }
 .nearchip b { font-weight: 500; }
 .nearchip.on { border-color: #e9b48f; }
-.nav .badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #fdf0e6; color: #b4541f; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; }
+.nav .badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #fdf0e6; color: #b4541f; font-size: 12px; font-weight: 500; line-height: 20px; text-align: center; }
 
 /* 응급 후송 (UI-13) */
 .ttable .c-when { flex: none; width: 116px; }
@@ -1378,26 +1378,48 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .spop { position: absolute; top: 76px; left: 0; right: 0; z-index: 5; }
 .spop button { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
 
-/* 통계 (UI-14) */
-.stbar { flex-wrap: wrap; row-gap: 10px; }
-.stsel select { height: 36px; width: auto; padding: 0 10px; font-size: 14px; }
-.stsel .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.stcards { display: flex; gap: 16px; margin-bottom: 24px; }
-.stcard { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 18px 24px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
-.stcard .stk { font-size: 14px; color: var(--muted); }
-.stcard .stv { font-size: 30px; line-height: 40px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.stcard .stv small { margin-left: 2px; font-size: 14px; font-weight: 400; color: var(--muted); }
-.stcard .sts { font-size: 13px; color: var(--muted); }
+/* 통계 (UI-14). 12-21 정리: 기간 한 줄 → 요약 한 장 → 분류·조치 표 → 학년별 카드 */
+.stbar { margin-bottom: 14px; }
+.stperiod { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.stsel select { height: 40px; width: auto; padding: 0 30px 0 12px; font-size: 14px; }
+.sttabs { flex-wrap: wrap; }
+.sttabs button { padding: 0 10px; font-size: 14px; }
+.stsum { margin-bottom: 14px; }
+.sthero { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 28px; border: 1px solid var(--line); border-radius: 16px; background: #fff; animation: strise .32s cubic-bezier(.3,.7,.2,1) backwards; }
+.sth { display: flex; flex-direction: column; gap: 2px; padding: 18px 24px; }
+.sth + .sth { border-left: 1px solid var(--line); }
+.sth .stk { font-size: 14px; color: var(--muted); }
+.sth .stv { font-size: 32px; line-height: 42px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.sth .stv small { margin-left: 3px; font-size: 14px; font-weight: 400; color: var(--muted); }
 .stgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px 24px; }
-.stbox { margin-bottom: 24px; }
-.stbox .sg { margin: 0 0 10px; }
-.sttable .mrow { cursor: default; height: 44px; }
-.sttable .c-k { flex: 1; min-width: 0; }
-.sttable .c-n { flex: none; width: 88px; text-align: right; }
-.sttable .c-n.sub { color: var(--sub); }
-.sttable .mrow.zero { color: var(--muted); }
-.sttable .mrow.total { background: #fafafc; font-weight: 500; }
+.stbox { margin-bottom: 28px; }
+.stbox .sg { margin: 0 0 10px 4px; }
+.stcard2 { border: 1px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
+.srow2 { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 20px; font-size: 15px; animation: strise .26s cubic-bezier(.3,.7,.2,1) backwards; animation-delay: calc(var(--i, 0) * 18ms); }
+.srow2 + .srow2 { border-top: 1px solid var(--line); }
+.srow2.shead { height: 40px; font-size: 13px; color: var(--muted); animation: none; }
+.srow2 .c-k { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.srow2 .c-k .nm { flex: none; min-width: 72px; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow2 .c-n { flex: none; width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.srow2 .c-n.sub { color: var(--sub); }
+.srow2.zero { color: var(--faint); }
+.sbar { flex: 1; min-width: 24px; height: 6px; border-radius: 3px; background: #f1f1f6; overflow: hidden; }
+.sbar i { display: block; height: 100%; width: var(--w); border-radius: 3px; background: #b9b2e6; transition: width .45s cubic-bezier(.3,.7,.2,1); animation: stgrow .5s cubic-bezier(.3,.7,.2,1) backwards; animation-delay: calc(80ms + var(--i, 0) * 18ms); }
+.sbar i.top { background: var(--accent); }
+.stgrades { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.stgrade { animation: strise .3s cubic-bezier(.3,.7,.2,1) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
+.sghead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 16px 20px 12px; border-bottom: 1px solid var(--line); }
+.sghead .gname { font-size: 17px; font-weight: 500; }
+.sghead .gsum { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sghead .gsum b { font-size: 17px; font-weight: 500; color: var(--text); margin-right: 1px; }
 .stnote { margin: 8px 4px 0; }
+@keyframes strise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes stgrow { from { width: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sthero, .srow2, .stgrade { animation-name: stfade; }
+  .sbar i { animation: none; transition: none; }
+}
+@keyframes stfade { from { opacity: 0; } }
 
 /* 분류·조치 바로 추가 타일 (FR-J06) */
 .tile.addtile { border-style: dashed; color: var(--muted); background: #fff; }
@@ -1414,3 +1436,19 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .medt .mrow .c-unit { width: 56px; }
 .medt .mrow .c-num { width: 88px; }
 .medt .mrow .c-memo { min-width: 80px; }
+
+/* 후송 기록 패널 묶음 (12-21 정리) */
+.p-name .p-seat { margin-left: 10px; font-size: 16px; color: var(--muted); }
+.medform .pgrp { margin: 4px 0 -4px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.sfield.pres.todo .in { border-color: #e8b48f; box-shadow: 0 0 0 3px rgba(232,180,143,.18); }
+.sfield.pres.todo .in:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(85,72,168,.18); }
+.dday.far { background: #f1f1f6; color: var(--sub); font-weight: 400; }
+.expline { display: flex; align-items: center; gap: 12px; }
+.dday.ddnew { animation: ddpop .28s cubic-bezier(.3,.7,.2,1); }
+@keyframes ddpop { from { opacity: 0; transform: scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .dday.ddnew { animation-name: stfade; } }
+/* 사이드바 약품 개수: 처음 뜰 때·개수가 바뀔 때 한 번 톡 */
+.nav .badge { animation: ddpop .34s cubic-bezier(.3,.7,.2,1) .15s backwards; }
+@media (prefers-reduced-motion: reduce) { .nav .badge { animation-name: stfade; } }
+.stgrade .srow2 .c-k .nm { min-width: 36px; }
+.stgrade .srow2 .c-n { width: 48px; }

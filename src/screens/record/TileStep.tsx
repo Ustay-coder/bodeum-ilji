@@ -32,6 +32,27 @@ export function TileStep(props: {
   latest.current = props;
   const tiles = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
+  /** 방금 넣은 항목: 그 타일이 빈 타일 자리에서 톡 튀어나오며 연보라로 빛난다 */
+  const landed = useRef<number | null>(null);
+  useEffect(() => {
+    const id = landed.current;
+    if (id === null) return;
+    const i = props.items.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    landed.current = null;
+    const el = tiles.current?.children[i] as HTMLElement | undefined;
+    if (!el) return;
+    if (!reducedMotion())
+      el.animate([{ transform: "scale(.9)", opacity: 0 }, { transform: "scale(1.03)", opacity: 1, offset: 0.6 }, { transform: "none" }], {
+        duration: 320,
+        easing: "cubic-bezier(.3,.7,.2,1)",
+      });
+    el.animate([{ boxShadow: "0 0 0 0 rgba(238,236,248,1)" }, { boxShadow: "0 0 0 6px rgba(238,236,248,1)", offset: 0.3 }, { boxShadow: "0 0 0 6px rgba(238,236,248,0)" }], {
+      duration: 900,
+      delay: 120,
+      easing: "ease-out",
+    });
+  }, [props.items]);
   const [newName, setNewName] = useState("");
   const [addErr, setAddErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,6 +72,7 @@ export function TileStep(props: {
     setBusy(true);
     try {
       const it = await api.lookupAdd(p.addKind, name);
+      landed.current = it.id;
       p.onAdded?.({ id: it.id, name: it.name });
       p.onChange([...p.selected, it.id]);
       setNewName("");
@@ -190,6 +212,11 @@ export function TileStep(props: {
       )}
       <p className="helper">
         <span><Kbd>{`1~${Math.min(9, props.items.length)}`}</Kbd> 고르기</span>
+        {props.addKind && props.items.length < 9 && (
+          <span>
+            <Kbd>{String(props.items.length + 1)}</Kbd> 항목 추가
+          </span>
+        )}
         <span><Kbd>Enter</Kbd> 다음</span>
       </p>
     </StepFrame>
