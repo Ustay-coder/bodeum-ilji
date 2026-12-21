@@ -1351,8 +1351,14 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .dday { flex: none; padding: 1px 6px; border-radius: 6px; font-size: 12px; font-weight: 500; line-height: 18px; }
 .dday.soon { background: #fdf0e6; color: #b4541f; }
 .dday.over { background: #fdeaea; color: #c0392b; }
-.loupe { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
-.loupe:hover, .loupe:focus-visible { background: var(--accent-soft); color: var(--accent-strong); }
+/* 약품 정보 찾기: 아이콘 + "정보 ↗" 알약 (12-21 김지안 "돋보기만으론 찾기 어렵다") */
+.loupe { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 8px 0 6px; border: 1px solid #e2e0f3; border-radius: 999px; background: #fff; font: inherit; font-size: 12px; color: var(--accent-strong); cursor: pointer; white-space: nowrap; }
+.loupe svg { width: 13px; height: 13px; }
+.loupe .ext { font-size: 11px; color: var(--accent); }
+.loupe:hover, .loupe:focus-visible { background: var(--accent-soft); border-color: #cfc9ee; }
+.loupe.wide { height: 36px; gap: 6px; padding: 0 14px 0 12px; font-size: 14px; }
+.loupe.wide svg { width: 15px; height: 15px; }
+.lookrow { display: flex; margin-top: -6px; }
 .nearchip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: 999px; background: #fdf0e6; font: inherit; font-size: 14px; color: var(--text); cursor: pointer; }
 .nearchip b { font-weight: 500; }
 .nearchip.on { border-color: #e9b48f; }
@@ -1432,7 +1438,7 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .seg3.setseg button + button { border-left: 1px solid var(--field, #d5d8e1); }
 .seg3.setseg button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 500; }
 .medt .mrow { gap: 16px; }
-.medt .mrow .c-name { width: 220px; }
+.medt .mrow .c-name { width: 264px; }
 .medt .mrow .c-unit { width: 56px; }
 .medt .mrow .c-num { width: 88px; }
 .medt .mrow .c-memo { min-width: 80px; }

@@ -45,13 +45,17 @@ function Expiry(props: { value: string | null; days: number }) {
 }
 
 /** 약품 정보 사이트에서 찾기. 줄 고치기와 겹치지 않게 누름을 줄로 넘기지 않는다 */
-export function DrugLookup(props: { name: string; site: string; onFail: () => void }) {
+/**
+ * 약품 정보 찾기 (FR-J02-1). 12-21 김지안 "돋보기만 있으면 찾기 어렵다": 아이콘 + 글자 "정보 ↗"로 늘 보이게 하고,
+ * 고치기 패널에는 "드럭인포에서 약품 정보 보기 ↗" 버튼으로 크게. 누르면 PC 기본 브라우저가 열린다.
+ */
+export function DrugLookup(props: { name: string; site: string; onFail: () => void; wide?: boolean }) {
   return (
     <button
       type="button"
-      className="loupe"
-      title={`${props.site}에서 ${props.name} 찾기`}
-      aria-label={`${props.name} 약품 정보 찾기 (${props.site})`}
+      className={props.wide ? "loupe wide" : "loupe"}
+      title={`${props.site}에서 ${props.name} 찾기 (브라우저가 열려요)`}
+      aria-label={`${props.name} 약품 정보 찾기 (${props.site}, 브라우저가 열려요)`}
       onClick={(e) => {
         e.stopPropagation();
         // 눌렀다는 것이 바로 보이게: 돋보기가 한 번 커졌다 돌아오며 보라로 물든다 (브라우저는 따로 뜬다)
@@ -65,6 +69,10 @@ export function DrugLookup(props: { name: string; site: string; onFail: () => vo
       onKeyDown={(e) => e.stopPropagation()}
     >
       {LOUPE}
+      <span>{props.wide ? `${props.site}에서 약품 정보 보기` : "정보"}</span>
+      <span className="ext" aria-hidden="true">
+        ↗
+      </span>
     </button>
   );
 }
@@ -396,6 +404,8 @@ export function Medicines(props: {
           key={editing?.id ?? "new"}
           med={editing}
           expiryDays={props.expiryDays}
+          siteName={props.siteName}
+          onLookupFail={() => props.toast({ title: "브라우저를 열지 못했어요", detail: "인터넷 브라우저가 있는지 확인해 주세요", ms: 4000 })}
           onClose={closePanel}
           onSaved={(m, created) => {
             const old = editing;
@@ -507,6 +517,8 @@ const qty = (v: string) => (v.trim() === "" ? 0 : Number.parseInt(v, 10));
 function MedicinePanel(props: {
   med: Medicine | null;
   expiryDays: number;
+  siteName: string;
+  onLookupFail: () => void;
   onClose: () => void;
   onSaved: (m: Medicine, created: boolean) => void;
   onDeleted: (m: Medicine) => void;
@@ -594,6 +606,11 @@ function MedicinePanel(props: {
           <span className="sl">약품명</span>
           <input ref={first} className="in" maxLength={50} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
         </label>
+        {d.name.trim() && (
+          <span className="lookrow">
+            <DrugLookup name={d.name.trim()} site={props.siteName} onFail={props.onLookupFail} wide />
+          </span>
+        )}
         <label className="sfield" style={{ width: 160 }}>
           <span className="sl">
             단위<em className="opt">선택</em>
