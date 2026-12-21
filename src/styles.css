@@ -1471,3 +1471,22 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 @media (prefers-reduced-motion: reduce) { .nav .badge { animation-name: stfade; } }
 .stgrade .srow2 .c-k .nm { min-width: 36px; }
 .stgrade .srow2 .c-n { width: 48px; }
+
+/* 약품 현황 요약 줄 (12-21 김지안): 보기 탭 하나 + 오른쪽 아이콘 단추 둘 */
+.tabs2.mview button { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.tabs2.mview b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.tabs2.mview b.warn { color: var(--warn, #b4541f); }
+.finder.icon { width: 40px; border-radius: 10px; cursor: pointer; }
+.finder.icon .fq { padding: 0 11px; gap: 8px; cursor: pointer; }
+.finder.icon:not(.wide) .fq input { width: 0; padding: 0; cursor: pointer; }
+.finder.icon:not(.wide) .fq input::placeholder { color: transparent; }
+.finder.icon:not(.wide):hover { background: #fafafc; color: var(--sub); }
+.finder.icon.wide { width: 280px; cursor: text; }
+.finder.icon.wide .fq { cursor: text; }
+.ibtn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--field); border-radius: 10px; background: #fff; color: var(--sub); cursor: pointer; }
+.ibtn:hover { background: #fafafc; color: var(--text); }
+.ibtn:focus-visible { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ibtn svg { width: 16px; height: 16px; }
+.finder.icon .fq svg { flex: none; width: 16px; height: 16px; }
+.finder.icon:not(.wide) .fq { gap: 0; justify-content: center; padding: 0; }
+.finder.icon:not(.wide) .fq input { flex: 0 0 0; }

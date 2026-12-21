@@ -110,7 +110,11 @@ export function Medicines(props: {
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Medicine | null>(null);
   const [n, setN] = useState(0);
-  const [soon, setSoon] = useState(!!props.soonOnly);
+  /** 요약 줄 보기 묶음: 전체 · 다 쓴 약품 · 유통기한 임박 (12-21 김지안 "따로따로 노는 느낌" → 한 묶음 탭) */
+  const [view, setView] = useState<"all" | "out" | "soon">(props.soonOnly ? "soon" : "all");
+  const soon = view === "soon";
+  const [findOpen, setFindOpen] = useState(false);
+  const findIn = useRef<HTMLInputElement>(null);
   const today = ymd();
 
   useEffect(() => {
@@ -128,8 +132,9 @@ export function Medicines(props: {
     return (list ?? [])
       .filter((m) => !t || `${m.name}${m.memo}`.replace(/\s+/g, "").includes(t))
       .filter((m) => !soon || expiringSoon(m, props.expiryDays, today))
+      .filter((m) => view !== "out" || m.on_hand === 0)
       .sort((a, b) => (soon ? (a.expires_on ?? "").localeCompare(b.expires_on ?? "") : 0));
-  }, [list, q, soon, props.expiryDays, today]);
+  }, [list, q, soon, view, props.expiryDays, today]);
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const cur = Math.min(page, pages - 1);
   const rows = shown.slice(cur * PAGE, cur * PAGE + PAGE);
@@ -162,11 +167,12 @@ export function Medicines(props: {
       if (i >= 0 && Math.floor(i / PAGE) !== cur) return setPage(Math.floor(i / PAGE));
       landing.current = null;
     }
-    drawn.current = { list, ids: rows.map((m) => m.id), q, cur };
+    const qk = `${q}\u0000${view}`;
+    drawn.current = { list, ids: rows.map((m) => m.id), q: qk, cur };
     const all = [...root.querySelectorAll<HTMLElement>(ROW)];
     const mine = all.filter((el) => ids.has(Number(el.dataset.id)));
-    const paged = !before || (before.q === q && before.cur !== cur);
-    if (before && before.q !== q) {
+    const paged = !before || (before.q === qk && before.cur !== cur);
+    if (before && before.q !== qk) {
       // 검색 결과: 자리가 바뀐 줄이 차례로 떠오르고, 0.25초 쉬면 찾은 말이 한 번 빛난다
       enterRows(root, before.ids, ROW);
       window.clearTimeout(pulse.current);
@@ -203,7 +209,7 @@ export function Medicines(props: {
       if (!paged) fillGauges(el.querySelectorAll<HTMLElement>(".gauge i"));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, q, cur, soon]);
+  }, [list, q, cur, view]);
 
   async function exportXlsx() {
     const path = await save({ defaultPath: "약품현황.xlsx", filters: [{ name: "엑셀", extensions: ["xlsx"] }] }).catch(() => null);
@@ -235,78 +241,66 @@ export function Medicines(props: {
       ) : (
         <>
           <div className="msum">
-            <span>
-              약품{" "}
-              <b>
-                {/* 가져온 뒤 처음 그릴 때는 가져오기 전 수에서 세어 간다 */}
-                <Count n={list.length} from={!drawn.current && props.imported ? Math.max(0, list.length - props.imported.created) : undefined} />
-              </b>
-              가지
-            </span>
-            {out > 0 && (
-              <>
-                <span className="sep" aria-hidden="true">
-                  ·
-                </span>
-                <span>
+            {/* 보기 묶음 하나: 전체 · 다 쓴 약품 · 유통기한 임박. 누르면 그 약품만 (일지 목록 기간 탭과 같은 모양) */}
+            <span className="tabs2 mview" role="tablist" aria-label="약품 보기">
+              <button type="button" role="tab" aria-selected={view === "all"} onClick={() => (setView("all"), setPage(0))}>
+                전체{" "}
+                <b>
+                  {/* 가져온 뒤 처음 그릴 때는 가져오기 전 수에서 세어 간다 */}
+                  <Count n={list.length} from={!drawn.current && props.imported ? Math.max(0, list.length - props.imported.created) : undefined} />
+                </b>
+              </button>
+              {(out > 0 || view === "out") && (
+                <button type="button" role="tab" aria-selected={view === "out"} onClick={() => (setView("out"), setPage(0))}>
                   다 쓴 약품{" "}
                   <b className="warn">
                     <Count n={out} from={drawn.current ? 0 : out} />
                   </b>
-                </span>
-              </>
-            )}
-            {(near > 0 || soon) && (
-              <>
-                <span className="sep" aria-hidden="true">
-                  ·
-                </span>
-                {/* 누르면 유통기한이 가까운(지난) 약품만, 기한 순으로. 다시 누르면 전체 */}
-                <button
-                  type="button"
-                  className={`nearchip ${soon ? "on" : ""}`}
-                  aria-pressed={soon}
-                  onClick={() => {
-                    setSoon((v) => !v);
-                    setPage(0);
-                  }}
-                >
-                  유통기한 임박 <b className="warn">{near}</b>
-                  {soon && <span aria-hidden="true"> ✕</span>}
                 </button>
-              </>
-            )}
-            {last > 0 && (
-              <>
-                <span className="sep" aria-hidden="true">
-                  ·
-                </span>
-                <span>마지막 고침 {md(last)}</span>
-              </>
-            )}
+              )}
+              {(near > 0 || soon) && (
+                <button type="button" role="tab" aria-selected={soon} onClick={() => (setView("soon"), setPage(0))}>
+                  유통기한 임박{" "}
+                  <b className="warn">
+                    <Count n={near} />
+                  </b>
+                </button>
+              )}
+            </span>
             <span className="msum-r">
-              <label className={`finder solo ${q ? "wide" : ""}`}>
+              {/* 검색: 평소엔 돋보기 단추만, 누르면 칸이 왼쪽으로 늘어난다 (일지 목록 검색칸처럼). 글자가 있으면 펼친 채 */}
+              <label className={`finder icon ${findOpen || q ? "wide" : ""}`} title="약품 검색">
                 <span className="fq">
                   {SEARCH}
                   <input
+                    ref={findIn}
                     aria-label="약품 검색"
-                    placeholder="약품 검색"
+                    placeholder="약품 이름·비고"
                     maxLength={30}
                     value={q}
+                    onFocus={() => setFindOpen(true)}
+                    onBlur={() => setFindOpen(false)}
                     onChange={(e) => {
                       setQ(e.target.value);
                       setPage(0);
                     }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.stopPropagation();
+                        if (q) setQ("");
+                        else e.currentTarget.blur();
+                      }
+                    }}
                   />
                   {q && (
-                    <button type="button" className="clr" aria-label="검색어 지우기" onClick={() => setQ("")}>
+                    <button type="button" className="clr" aria-label="검색어 지우기" onMouseDown={(e) => e.preventDefault()} onClick={() => setQ("")}>
                       ✕
                     </button>
                   )}
                 </span>
               </label>
-              <button type="button" className="tlink plain" onClick={exportXlsx}>
-                {DOWNLOAD}내보내기
+              <button type="button" className="ibtn" onClick={exportXlsx} aria-label="엑셀로 내보내기" title="엑셀로 내보내기">
+                {DOWNLOAD}
               </button>
             </span>
           </div>
