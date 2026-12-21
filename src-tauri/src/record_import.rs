@@ -347,8 +347,9 @@ fn rows(session: &RecSession, m: &RecMapping, tz: i64) -> AppResult<(Vec<Row>, S
             at: local_ms(ymd, hm, tz),
             who: Who {
                 year: i64::from(school_year_of(ymd.0, ymd.1)),
-                grade: opt(m.grade).filter(|g| *g <= 12),
-                class_no: opt(m.class_no),
+                // 학생 표의 범위(학년 1~6, 반 1~30)를 넘으면 비워 둔다
+                grade: opt(m.grade).filter(|g| *g <= 6),
+                class_no: opt(m.class_no).filter(|c| *c <= 30),
                 number: opt(m.number),
                 name,
             },
@@ -407,6 +408,19 @@ fn find_student(conn: &Connection, w: &Who) -> AppResult<Option<i64>> {
         return Ok(Some(exact.0));
     }
     Ok((ok.len() == 1).then(|| ok[0]))
+}
+
+fn seat_taken(
+    conn: &Connection,
+    year: i64,
+    grade: i64,
+    class_no: i64,
+    number: i64,
+) -> AppResult<bool> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT 1 FROM student WHERE school_year = ?1 AND grade = ?2 AND class_no = ?3 AND number = ?4 LIMIT 1",
+    )?;
+    Ok(stmt.exists((year, grade, class_no, number))?)
 }
 
 fn lookup_map(conn: &Connection, table: &str) -> AppResult<BTreeMap<String, i64>> {
@@ -606,12 +620,20 @@ pub fn commit(
                     Some(id) => id,
                     None => {
                         let w = &r.who;
+                        // 그 학년·반·번호에 이름이 다른 학생이 이미 있으면 (전학·오타 등)
+                        // 번호만 비우고 새 학생으로 넣는다. 같은 자리 두 명은 표가 막는다.
+                        let number = match (w.grade, w.class_no, w.number) {
+                            (Some(g), Some(c), Some(n)) if seat_taken(&tx, w.year, g, c, n)? => {
+                                None
+                            }
+                            _ => w.number,
+                        };
                         // 지난 학년도 학생은 졸업·전출을 몰라 재학으로 둔다
                         tx.execute(
                             "INSERT INTO student (school_year, grade, class_no, number, name, name_chosung, sex, status,
                                created_at, updated_at, import_batch_id)
                              VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, 'enrolled', ?7, ?7, ?8)",
-                            (w.year, w.grade, w.class_no, w.number, &w.name, chosung_of(&w.name), now, batch),
+                            (w.year, w.grade, w.class_no, number, &w.name, chosung_of(&w.name), now, batch),
                         )?;
                         created += 1;
                         tx.last_insert_rowid()
@@ -639,6 +661,7 @@ pub fn commit(
         }
         if !lost_cats.is_empty() {
             body.push_str(&format!(" (원래 분류: {})", lost_cats.join(", ")));
+            body = body.chars().take(BODY_MAX).collect();
         }
         let mut act_ids: Vec<i64> = Vec::new();
         let mut memo: Vec<&str> = Vec::new();
@@ -1018,5 +1041,47 @@ mod tests {
         assert_eq!(rows[1], ["2025-03-12", "가상학생", "두통, 안정"]);
         let rows = parse_csv(&decode_text("\u{feff}a,\"b \"\"c\"\"\"\n".as_bytes()));
         assert_eq!(rows[0], ["a", "b \"c\""]);
+    }
+
+    #[test]
+    fn new_student_on_a_taken_seat_and_out_of_range_class_still_import() {
+        let mut c = db();
+        // 명부의 2학년 3반 15번은 다른 이름
+        students::create(
+            &c,
+            &StudentInput {
+                school_year: 2026,
+                grade: Some(2),
+                class_no: Some(3),
+                number: Some(15),
+                name: "가상학생라".into(),
+                sex: None,
+            },
+        )
+        .unwrap();
+        let s = sheet(&[
+            &["날짜", "학년", "반", "번호", "이름", "구분", "내용"],
+            &["2026.12.20", "2", "3", "15", "가상학생마", "정서", "상담"],
+            &["2026.12.21", "8", "45", "3", "가상학생바", "정서", "상담"],
+        ]);
+        let (o, ss) = open(s, "a.xlsx".into());
+        let r = commit(&mut c, &ss, &o.suggested, KST, true, true).unwrap();
+        assert_eq!((r.records, r.students), (2, 2));
+        let got: (Option<i64>, Option<i64>, Option<i64>) = c
+            .query_row(
+                "SELECT grade, class_no, number FROM student WHERE name = '가상학생마'",
+                [],
+                |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(got, (Some(2), Some(3), None));
+        let got: (Option<i64>, Option<i64>, Option<i64>) = c
+            .query_row(
+                "SELECT grade, class_no, number FROM student WHERE name = '가상학생바'",
+                [],
+                |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(got, (None, None, Some(3)));
     }
 }
