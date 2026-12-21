@@ -114,20 +114,25 @@ pub fn drug_url(site: &str, name: &str) -> AppResult<String> {
     if name.is_empty() || name.chars().count() > 50 {
         return Err(AppError::Validation { field: "name" });
     }
-    let q = percent(&name);
+    let q = percent(name.as_bytes());
+    // 12-21 김지안 맥 브라우저로 세 주소를 열어 확인함. 드럭인포는 검색어를 EUC-KR로 받는다 (UTF-8이면 글자가 깨져 결과 없음)
     Ok(match site {
-        "healthkr" => {
-            format!("https://www.health.kr/searchDrug/search_total_result.asp?search_value={q}")
-        }
+        "healthkr" => format!("https://www.health.kr/searchResult?search_word={q}&search_flag=all"),
         "nedrug" => format!("https://nedrug.mfds.go.kr/searchDrug?searchYn=true&itemName={q}"),
-        _ => format!("https://www.druginfo.co.kr/search2/search.aspx?q={q}"),
+        _ => {
+            let (euc, _, _) = encoding_rs::EUC_KR.encode(&name);
+            format!(
+                "https://www.druginfo.co.kr/search2/search.aspx?q={}",
+                percent(&euc)
+            )
+        }
     })
 }
 
-/// 주소에 넣을 글자: 영문·숫자·-_.~ 밖은 UTF-8 %XX
-fn percent(s: &str) -> String {
+/// 주소에 넣을 글자: 영문·숫자·-_.~ 밖은 %XX (UTF-8 또는 EUC-KR 바이트 그대로)
+fn percent(s: &[u8]) -> String {
     let mut out = String::new();
-    for b in s.bytes() {
+    for &b in s {
         if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
             out.push(b as char);
         } else {
@@ -160,7 +165,11 @@ mod tests {
         assert!(set_drug_site(&c, "naver").is_err());
         assert_eq!(
             drug_url("druginfo", " 가상 정&").unwrap(),
-            "https://www.druginfo.co.kr/search2/search.aspx?q=%EA%B0%80%EC%83%81%20%EC%A0%95%26"
+            "https://www.druginfo.co.kr/search2/search.aspx?q=%B0%A1%BB%F3%20%C1%A4%26"
+        );
+        assert_eq!(
+            drug_url("healthkr", "가상").unwrap(),
+            "https://www.health.kr/searchResult?search_word=%EA%B0%80%EC%83%81&search_flag=all"
         );
         assert!(drug_url("druginfo", "  ").is_err());
     }
