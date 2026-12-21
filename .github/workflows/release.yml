@@ -44,7 +44,8 @@ jobs:
           fi
           v=$(node scripts/version-check.mjs)
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          if gh release view "v$v" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
+          draft=$(gh release view "v$v" --repo "$RELEASES_REPO" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$draft" = "false" ]; then
             echo "::notice::v$v 릴리스가 이미 있어 건너뜀. 새로 내려면 node scripts/bump-version.mjs로 버전을 올려 주세요"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
@@ -112,6 +113,15 @@ jobs:
             }, null, 2));
           '
           cat out/latest.json
+          # 빈 저장소에는 릴리스를 만들 수 없으니 README로 첫 커밋을 만든다
+          if [ "$(gh api "repos/$RELEASES_REPO" --jq .size)" = "0" ] && ! gh api "repos/$RELEASES_REPO/commits?per_page=1" >/dev/null 2>&1; then
+            readme=$(echo '# 보듬일지 업데이트 설치 파일' | base64 -w0)
+            gh api -X PUT "repos/$RELEASES_REPO/contents/README.md" -f message="README" -f content="$readme" >/dev/null
+          fi
+          # 앞서 실패해 남은 초안 릴리스는 지운다
+          if gh release view "v$V" --repo "$RELEASES_REPO" --json isDraft --jq .isDraft 2>/dev/null | grep -q true; then
+            gh release delete "v$V" --repo "$RELEASES_REPO" --yes --cleanup-tag
+          fi
           args=(--repo "$RELEASES_REPO" --title "보듬일지 $V" --latest)
           if [ -n "$notes_file" ]; then args+=(--notes-file "$notes_file"); else args+=(--notes "보듬일지 $V"); fi
           gh release create "v$V" "${args[@]}" "out/$name" "out/$name.sig" out/latest.json
