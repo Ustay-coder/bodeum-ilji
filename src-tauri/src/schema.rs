@@ -115,7 +115,7 @@ CREATE INDEX IF NOT EXISTS idx_record_action_action
 "#;
 
 /// 버전 순서대로의 마이그레이션. 한번 배포한 항목은 고치지 않고 뒤에 추가만 한다.
-const MIGRATIONS: &[fn(&Connection) -> rusqlite::Result<()>] = &[v1, v2, v3];
+const MIGRATIONS: &[fn(&Connection) -> rusqlite::Result<()>] = &[v1, v2, v3, v4];
 
 /// v2 (12-19 김지안: 이름만으로 등록): 학년·반·번호·성별을 비워도 되게 student를 다시 만든다.
 /// SQLite는 NOT NULL을 풀 수 없어 새 표로 옮긴다. 상담 기록의 학생 참조(id)는 그대로다.
@@ -187,6 +187,36 @@ CREATE INDEX idx_record_batch ON counseling_record(import_batch_id) WHERE import
 
 fn v3(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(V3)
+}
+
+/// v4 (PRD v0.5 현장 2차 보완, 12-21):
+/// - medicine.expires_on: 유통기한 "YYYY-MM-DD" (FR-J01). 비어 있으면 NULL.
+/// - transport: 응급환자 후송 기록 (FR-J03). 학생은 명부에서 고르거나(student_id) 이름만 적는다.
+///   명부 학생을 골라도 그때의 이름·학년·반을 같이 남겨, 학생 정보가 바뀌어도 기록은 그대로 읽힌다.
+const V4: &str = r#"
+ALTER TABLE medicine ADD COLUMN expires_on TEXT CHECK (expires_on IS NULL OR length(expires_on) = 10);
+CREATE INDEX idx_medicine_expires ON medicine(expires_on) WHERE expires_on IS NOT NULL;
+
+CREATE TABLE transport (
+  id INTEGER PRIMARY KEY,
+  occurred_at INTEGER NOT NULL,
+  student_id INTEGER REFERENCES student(id),
+  student_name TEXT NOT NULL CHECK (length(student_name) BETWEEN 1 AND 30),
+  grade INTEGER,
+  class_no INTEGER,
+  symptom TEXT NOT NULL DEFAULT '' CHECK (length(symptom) <= 500),
+  first_aid TEXT NOT NULL DEFAULT '' CHECK (length(first_aid) <= 500),
+  hospital TEXT NOT NULL DEFAULT '' CHECK (length(hospital) <= 50),
+  method TEXT NOT NULL DEFAULT '' CHECK (length(method) <= 20),
+  result TEXT NOT NULL DEFAULT '' CHECK (length(result) <= 1000),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_transport_time ON transport(occurred_at);
+"#;
+
+fn v4(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(V4)
 }
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

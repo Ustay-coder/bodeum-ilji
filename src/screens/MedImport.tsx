@@ -13,6 +13,7 @@ const FIELDS: { key: MedField; label: string; required?: boolean }[] = [
   { key: "unit", label: "단위" },
   { key: "purchased", label: "구입 수량" },
   { key: "on_hand", label: "보유 수량" },
+  { key: "expires", label: "유통기한" },
   { key: "memo", label: "비고" },
 ];
 
@@ -68,7 +69,7 @@ export function MedImport(props: { onClose: () => void; onDone: (r: { created: n
         <FileStep
           dir={dir}
           title="약품 목록 엑셀을 올려 주세요"
-          lead="약품명만 있으면 돼요. 단위·수량·비고는 있으면 함께 가져와요"
+          lead="약품명만 있으면 돼요. 단위·수량·유통기한·비고는 있으면 함께 가져와요"
           drop="약품 목록 엑셀을 끌어다 놓으세요"
           onBack={close}
           onOpen={async (path) => {
@@ -82,7 +83,7 @@ export function MedImport(props: { onClose: () => void; onDone: (r: { created: n
               <button type="button" className="lnk" onClick={template}>
                 서식 파일 받기
               </button>
-              <span className="muted">{tplMsg ?? "약품명 · 단위 · 구입 수량 · 보유 수량 · 비고 칸이 있는 빈 엑셀"}</span>
+              <span className="muted">{tplMsg ?? "약품명 · 단위 · 구입 수량 · 보유 수량 · 유통기한 · 비고 칸이 있는 빈 엑셀"}</span>
             </p>
           }
         />
@@ -183,6 +184,9 @@ function MedConfirm(props: {
               </span>
             )}
           </SumRow>
+          {plan.bad_expiry > 0 && (
+            <SumRow label="유통기한을 못 읽은 약품" n={plan.bad_expiry} unit="가지" sub="약품은 가져오고 유통기한만 비워 둬요. 2027-03-31처럼 적어 주세요" tone="muted" />
+          )}
           {plan.skipped > 0 && <SumRow label="건너뛰는 줄" n={plan.skipped} unit="줄" sub="약품명이 없거나 수량이 숫자가 아니에요" tone="muted" />}
         </div>
       )}

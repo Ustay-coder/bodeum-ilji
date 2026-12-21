@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type AppStatus, type BackupStatus, type LookupKind, type Student, type UpdateInfo } from "./api";
+import {
+  api,
+  daysLeft,
+  DRUG_SITE_LABEL,
+  expiringSoon,
+  ymd,
+  type AppStatus,
+  type BackupStatus,
+  type LookupKind,
+  type Medicine,
+  type MedSettings,
+  type Student,
+  type UpdateInfo,
+} from "./api";
 import { Kbd } from "./components/Brand";
 import { Shell, type Page } from "./components/Shell";
 import type { ToastMsg } from "./components/Ui";
@@ -10,7 +23,10 @@ import { ImportBatches, RecImport } from "./screens/RecImport";
 import { Import } from "./screens/Import";
 import { Logs, initialLogsView, type LogsView } from "./screens/Logs";
 import { Lookups } from "./screens/Lookups";
-import { MedAddMenu, Medicines } from "./screens/Medicines";
+import { ExpiryBanner, MedAddMenu, Medicines } from "./screens/Medicines";
+import { Stats } from "./screens/Stats";
+import { TransportAddButton, Transports } from "./screens/Transports";
+import { TransportFlow } from "./screens/TransportFlow";
 import { MedImport } from "./screens/MedImport";
 import { PrintPreview, type PrintJob } from "./screens/Print";
 import { OpenErrorScreen } from "./screens/OpenErrorScreen";
@@ -43,9 +59,10 @@ type Screen =
   | { kind: "restore"; path: string; first: boolean }
   | { kind: "print"; job: PrintJob }
   | { kind: "medimport" }
+  | { kind: "transportNew" }
   | { kind: Page };
 
-const SHELL = new Set(["logs", "students", "medicines", "settings", "trash", "lookups", "approval", "backup", "imports", "history"]);
+const SHELL = new Set(["logs", "students", "medicines", "transports", "stats", "settings", "trash", "lookups", "approval", "backup", "imports", "history"]);
 
 function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -73,6 +90,16 @@ function App() {
   const [medImported, setMedImported] = useState<{ created: number; updated: number } | null>(null);
   useEffect(() => {
     if (screen.kind !== "medicines") setMedImported(null);
+  }, [screen.kind]);
+  // 유통기한 알림 (v0.5 FR-J02): 설정과, 알림 기간 안에 든(지난) 약품 수. 알림 줄에서 들어오면 그 약품만 본다
+  const [medSet, setMedSet] = useState<MedSettings | null>(null);
+  const [meds, setMeds] = useState<Medicine[]>([]);
+  const [medSoon, setMedSoon] = useState(false);
+  // 후송 기록 단계 화면에서 막 저장한 기록. 목록을 처음 그릴 때 그 줄을 빛낸다
+  const [trLanded, setTrLanded] = useState<number | null>(null);
+  useEffect(() => {
+    if (screen.kind !== "medicines") setMedSoon(false);
+    if (screen.kind !== "transports") setTrLanded(null);
   }, [screen.kind]);
   const [bk, setBk] = useState<BackupStatus | null>(null);
   const [bkDlg, setBkDlg] = useState(false);
@@ -126,6 +153,23 @@ function App() {
   useEffect(() => {
     if (status?.storage_ready && SHELL.has(screen.kind)) loadBackup();
   }, [status?.storage_ready, screen.kind, loadBackup]);
+
+  const loadMeds = useCallback(() => {
+    Promise.all([api.medSettings(), api.medicineList()])
+      .then(([m, l]) => {
+        setMedSet(m);
+        setMeds(l);
+      })
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    if (status?.storage_ready && SHELL.has(screen.kind)) loadMeds();
+  }, [status?.storage_ready, screen.kind, loadMeds, medReload]);
+  const today = ymd();
+  const alertDays = medSet?.expiry_days ?? 0;
+  const near = alertDays > 0 ? meds.filter((m) => expiringSoon(m, alertDays, today)) : [];
+  const expired = near.filter((m) => (daysLeft(m.expires_on, today) ?? 0) < 0).length;
+  const showExpiry = near.length > 0 && medSet?.snoozed_on !== today;
 
   // 기록 0건 여부 등 (기존 기록 가져오기 입구)
   const refreshStatus = useCallback(() => {
@@ -200,7 +244,12 @@ function App() {
       ? "settings"
       : screen.kind === "history"
         ? screen.from
-        : screen.kind === "logs" || screen.kind === "students" || screen.kind === "medicines" || screen.kind === "settings"
+        : screen.kind === "logs" ||
+            screen.kind === "students" ||
+            screen.kind === "medicines" ||
+            screen.kind === "transports" ||
+            screen.kind === "stats" ||
+            screen.kind === "settings"
           ? screen.kind
           : "logs";
 
@@ -249,8 +298,23 @@ function App() {
         );
       case "medicines":
         return (
-          <Medicines toast={showToast} reload={medReload} adding={medAdding} onAddingDone={() => setMedAdding(false)} imported={medImported} />
+          <Medicines
+            key={medSoon ? "soon" : "all"}
+            toast={showToast}
+            reload={medReload}
+            adding={medAdding}
+            onAddingDone={() => setMedAdding(false)}
+            onListed={setMeds}
+            imported={medImported}
+            expiryDays={medSet?.expiry_days ?? 30}
+            siteName={DRUG_SITE_LABEL[medSet?.drug_site ?? "druginfo"]}
+            soonOnly={medSoon}
+          />
         );
+      case "transports":
+        return <Transports toast={showToast} landed={trLanded} />;
+      case "stats":
+        return <Stats toast={showToast} />;
       case "trash":
         return <Trash toast={showToast} />;
       case "lookups":
@@ -280,6 +344,7 @@ function App() {
             onApproval={() => go({ kind: "approval" })}
             onBackup={() => go({ kind: "backup" })}
             onImportRecords={(has) => go(has ? { kind: "imports" } : { kind: "recimport", back: "settings" })}
+            onMedChanged={setMedSet}
             backupLine={backupLine(bk)}
             toast={showToast}
           />
@@ -417,6 +482,16 @@ function App() {
           }}
         />
       )}
+      {screen.kind === "transportNew" && (
+        <TransportFlow
+          onClose={() => go({ kind: "transports" })}
+          onSaved={(t) => {
+            go({ kind: "transports" });
+            setTrLanded(t.id);
+            showToast({ title: "후송 기록을 저장했어요", detail: t.result.trim() ? t.student_name : `${t.student_name} · 결과는 다녀온 뒤 줄을 눌러 적어요`, ms: 4000 });
+          }}
+        />
+      )}
       {screen.kind === "medimport" && (
         <MedImport
           onClose={() => setScreen({ kind: "medicines" })}
@@ -451,8 +526,11 @@ function App() {
                 : undefined
           }
           newLabel={screen.kind === "history" ? "이 학생 새 상담" : undefined}
+          medBadge={near.length}
           action={
-            screen.kind === "medicines" ? (
+            screen.kind === "transports" ? (
+              <TransportAddButton onClick={() => go({ kind: "transportNew" })} />
+            ) : screen.kind === "medicines" ? (
               <span className="addw">
                 <button
                   type="button"
@@ -486,15 +564,35 @@ function App() {
             ) : undefined
           }
           banner={
-            screen.kind === "logs" && bk?.due ? (
-              <BackupBanner
-                status={bk}
-                onBackup={() => setBkDlg(true)}
-                onLater={() => {
-                  setBk({ ...bk, due: false });
-                  void api.backupSnooze().catch(() => undefined);
-                }}
-              />
+            screen.kind === "logs" && (bk?.due || showExpiry) ? (
+              <>
+                {bk?.due && (
+                  <BackupBanner
+                    status={bk}
+                    onBackup={() => setBkDlg(true)}
+                    onLater={() => {
+                      setBk({ ...bk, due: false });
+                      void api.backupSnooze().catch(() => undefined);
+                    }}
+                  />
+                )}
+                {showExpiry && medSet && (
+                  <ExpiryBanner
+                    count={near.length}
+                    expired={expired}
+                    days={medSet.expiry_days}
+                    onOpen={() => {
+                      setLogsOpen(null);
+                      setMedSoon(true);
+                      go({ kind: "medicines" });
+                    }}
+                    onLater={() => {
+                      setMedSet({ ...medSet, snoozed_on: today });
+                      void api.medExpirySnooze(today).catch(() => undefined);
+                    }}
+                  />
+                )}
+              </>
             ) : undefined
           }
           back={

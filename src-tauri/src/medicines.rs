@@ -24,6 +24,8 @@ pub struct Medicine {
     pub purchased: i64,
     pub on_hand: i64,
     pub memo: String,
+    /// 유통기한 "YYYY-MM-DD" (FR-J01). 없으면 None
+    pub expires_on: Option<String>,
     pub updated_at: i64,
 }
 
@@ -38,12 +40,20 @@ pub struct MedicineInput {
     pub on_hand: i64,
     #[serde(default)]
     pub memo: String,
+    #[serde(default)]
+    pub expires_on: Option<String>,
 }
 
 fn clean(input: &MedicineInput) -> AppResult<MedicineInput> {
     let name = clean_name(&input.name);
     let unit = clean_name(&input.unit);
     let memo = input.memo.trim().to_string();
+    let expires_on = match input.expires_on.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(v) => Some(parse_date(v).ok_or(AppError::Validation {
+            field: "expires_on",
+        })?),
+    };
     let checks: [(&'static str, bool); 5] = [
         ("name", (1..=50).contains(&name.chars().count())),
         ("unit", unit.chars().count() <= 10),
@@ -58,11 +68,70 @@ fn clean(input: &MedicineInput) -> AppResult<MedicineInput> {
         name,
         unit,
         memo,
+        expires_on,
         ..input.clone()
     })
 }
 
-const COLS: &str = "id, name, unit, purchased, on_hand, memo, updated_at";
+fn leap(y: i64) -> bool {
+    (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
+}
+
+fn month_days(y: i64, m: i64) -> i64 {
+    match m {
+        2 if leap(y) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+/// 유통기한 글자를 "YYYY-MM-DD"로. 받는 꼴: 2027-03-31, 2027.3.31, 2027/3/31, 2027. 3. 31., 20270331,
+/// 27.3.31(두 자리 해 = 2000년대), 달까지만 쓴 2027-03·2027.3(그 달 마지막 날). 아니면 None
+pub fn parse_date(v: &str) -> Option<String> {
+    let v = v.trim().trim_end_matches('.');
+    // 엑셀 날짜 칸은 "2027-03-31" 또는 "2027-03-31 00:00"으로 읽힌다 (roster_import::cell_text)
+    let v = v
+        .split(' ')
+        .next()
+        .filter(|d| d.len() >= 8 && v.contains(':'))
+        .unwrap_or(v);
+    let parts: Vec<&str> = if v.len() == 8 && v.chars().all(|c| c.is_ascii_digit()) {
+        vec![&v[0..4], &v[4..6], &v[6..8]]
+    } else {
+        v.split(['-', '.', '/'])
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .collect()
+    };
+    if !(2..=3).contains(&parts.len())
+        || parts
+            .iter()
+            .any(|p| !p.chars().all(|c| c.is_ascii_digit()) || p.len() > 4)
+    {
+        return None;
+    }
+    let mut y: i64 = parts[0].parse().ok()?;
+    if parts[0].len() == 2 {
+        y += 2000;
+    } else if parts[0].len() != 4 {
+        return None;
+    }
+    let m: i64 = parts[1].parse().ok()?;
+    if !(2000..=2100).contains(&y) || !(1..=12).contains(&m) {
+        return None;
+    }
+    let d: i64 = match parts.get(2) {
+        Some(p) => p.parse().ok()?,
+        None => month_days(y, m),
+    };
+    if !(1..=month_days(y, m)).contains(&d) {
+        return None;
+    }
+    Some(format!("{y:04}-{m:02}-{d:02}"))
+}
+
+const COLS: &str = "id, name, unit, purchased, on_hand, memo, expires_on, updated_at";
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Medicine> {
     Ok(Medicine {
@@ -72,7 +141,8 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Medicine> {
         purchased: r.get(3)?,
         on_hand: r.get(4)?,
         memo: r.get(5)?,
-        updated_at: r.get(6)?,
+        expires_on: r.get(6)?,
+        updated_at: r.get(7)?,
     })
 }
 
@@ -112,9 +182,9 @@ pub fn create(conn: &Connection, input: &MedicineInput) -> AppResult<Medicine> {
     }
     let now = now_ms();
     conn.execute(
-        "INSERT INTO medicine (name, unit, purchased, on_hand, memo, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-        (&m.name, &m.unit, m.purchased, m.on_hand, &m.memo, now),
+        "INSERT INTO medicine (name, unit, purchased, on_hand, memo, expires_on, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+        (&m.name, &m.unit, m.purchased, m.on_hand, &m.memo, &m.expires_on, now),
     )?;
     get(conn, conn.last_insert_rowid())
 }
@@ -126,9 +196,10 @@ pub fn update(conn: &Connection, id: i64, input: &MedicineInput) -> AppResult<Me
         return Err(AppError::DuplicateName);
     }
     conn.execute(
-        "UPDATE medicine SET name = ?1, unit = ?2, purchased = ?3, on_hand = ?4, memo = ?5, updated_at = ?6
-         WHERE id = ?7",
-        (&m.name, &m.unit, m.purchased, m.on_hand, &m.memo, now_ms(), id),
+        "UPDATE medicine SET name = ?1, unit = ?2, purchased = ?3, on_hand = ?4, memo = ?5, expires_on = ?6,
+           updated_at = ?7
+         WHERE id = ?8",
+        (&m.name, &m.unit, m.purchased, m.on_hand, &m.memo, &m.expires_on, now_ms(), id),
     )?;
     get(conn, id)
 }
@@ -150,6 +221,8 @@ pub struct MedMapping {
     pub purchased: Option<usize>,
     pub on_hand: Option<usize>,
     pub memo: Option<usize>,
+    #[serde(default)]
+    pub expires: Option<usize>,
 }
 
 const H_NAME: &[&str] = &[
@@ -173,10 +246,18 @@ const H_HAVE: &[&str] = &[
     "잔량",
 ];
 const H_MEMO: &[&str] = &["비고", "효능", "용도", "메모", "효능·효과", "효능효과"];
+const H_EXP: &[&str] = &[
+    "유통기한",
+    "사용기한",
+    "유효기간",
+    "유효기한",
+    "사용기간",
+    "유통기간",
+];
 
 fn header_field(h: &str) -> Option<usize> {
     let h = norm(h);
-    [H_NAME, H_UNIT, H_BUY, H_HAVE, H_MEMO]
+    [H_NAME, H_UNIT, H_BUY, H_HAVE, H_MEMO, H_EXP]
         .iter()
         .position(|w| w.contains(&h.as_str()))
 }
@@ -207,6 +288,7 @@ pub fn open(sheet: Sheet, file_name: String) -> (MedOpened, MedSession) {
                 Some(2) => &mut m.purchased,
                 Some(3) => &mut m.on_hand,
                 Some(4) => &mut m.memo,
+                Some(5) => &mut m.expires,
                 _ => continue,
             };
             if slot.is_none() {
@@ -230,12 +312,14 @@ pub fn open(sheet: Sheet, file_name: String) -> (MedOpened, MedSession) {
 }
 
 /// 파일에서 읽은 약품들. 약품명이 없거나 수량이 숫자가 아닌 줄은 건너뛴다 (건너뛴 줄 수).
+/// 유통기한을 읽지 못한 줄은 약품은 넣고 유통기한만 비운다 (그런 줄 수).
 /// 파일 안에서 이름·단위가 같은 줄은 뒤의 것을 쓴다.
-pub fn rows(session: &MedSession, m: &MedMapping) -> AppResult<(Vec<MedicineInput>, usize)> {
+pub fn rows(session: &MedSession, m: &MedMapping) -> AppResult<(Vec<MedicineInput>, usize, usize)> {
     let nm = m.name.ok_or(AppError::Validation { field: "mapping" })?;
     let mut out: Vec<MedicineInput> = Vec::new();
     let mut at: BTreeMap<(String, String), usize> = BTreeMap::new();
     let mut skipped = 0;
+    let mut bad_expiry = 0;
     for r in session.sheet.rows.iter().skip(session.data_start) {
         if r.iter().all(|v| v.is_empty()) {
             continue;
@@ -254,17 +338,23 @@ pub fn rows(session: &MedSession, m: &MedMapping) -> AppResult<(Vec<MedicineInpu
             continue;
         };
         let memo: String = get(m.memo).chars().take(200).collect();
+        let exp_text = get(m.expires).trim();
+        let expires_on = parse_date(exp_text);
         let input = MedicineInput {
             name: get(Some(nm)).to_string(),
             unit: get(m.unit).chars().take(10).collect(),
             purchased,
             on_hand,
             memo,
+            expires_on: expires_on.clone(),
         };
         let Ok(valid) = clean(&input) else {
             skipped += 1;
             continue;
         };
+        if expires_on.is_none() && !exp_text.is_empty() {
+            bad_expiry += 1;
+        }
         let key = (valid.name.clone(), valid.unit.clone());
         match at.get(&key) {
             Some(&i) => out[i] = valid,
@@ -274,7 +364,7 @@ pub fn rows(session: &MedSession, m: &MedMapping) -> AppResult<(Vec<MedicineInpu
             }
         }
     }
-    Ok((out, skipped))
+    Ok((out, skipped, bad_expiry))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -282,10 +372,13 @@ pub struct MedPlan {
     pub fresh: usize,
     pub existing: usize,
     pub skipped: usize,
+    /// 유통기한을 읽지 못해 비워 둘 약품 수
+    #[serde(default)]
+    pub bad_expiry: usize,
 }
 
 pub fn plan(conn: &Connection, session: &MedSession, m: &MedMapping) -> AppResult<MedPlan> {
-    let (list, skipped) = rows(session, m)?;
+    let (list, skipped, bad_expiry) = rows(session, m)?;
     let mut existing = 0;
     for x in &list {
         if find(conn, &x.name, &x.unit)?.is_some() {
@@ -296,6 +389,7 @@ pub fn plan(conn: &Connection, session: &MedSession, m: &MedMapping) -> AppResul
         fresh: list.len() - existing,
         existing,
         skipped,
+        bad_expiry,
     })
 }
 
@@ -305,14 +399,14 @@ pub struct MedCommit {
     pub updated: usize,
 }
 
-/// 한 트랜잭션으로 가져온다. replace가 true면 이미 있는 약품의 수량(과 비어 있지 않은 비고)을 파일 값으로 바꾼다.
+/// 한 트랜잭션으로 가져온다. replace가 true면 이미 있는 약품의 수량(과 비어 있지 않은 비고·유통기한)을 파일 값으로 바꾼다.
 pub fn commit(
     conn: &mut Connection,
     session: &MedSession,
     m: &MedMapping,
     replace: bool,
 ) -> AppResult<MedCommit> {
-    let (list, _) = rows(session, m)?;
+    let (list, _, _) = rows(session, m)?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let now = now_ms();
     let mut r = MedCommit {
@@ -324,17 +418,18 @@ pub fn commit(
             Some(id) if replace => {
                 tx.execute(
                     "UPDATE medicine SET purchased = ?1, on_hand = ?2,
-                       memo = CASE WHEN ?3 = '' THEN memo ELSE ?3 END, updated_at = ?4 WHERE id = ?5",
-                    (x.purchased, x.on_hand, &x.memo, now, id),
+                       memo = CASE WHEN ?3 = '' THEN memo ELSE ?3 END,
+                       expires_on = coalesce(?4, expires_on), updated_at = ?5 WHERE id = ?6",
+                    (x.purchased, x.on_hand, &x.memo, &x.expires_on, now, id),
                 )?;
                 r.updated += 1;
             }
             Some(_) => {}
             None => {
                 tx.execute(
-                    "INSERT INTO medicine (name, unit, purchased, on_hand, memo, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-                    (&x.name, &x.unit, x.purchased, x.on_hand, &x.memo, now),
+                    "INSERT INTO medicine (name, unit, purchased, on_hand, memo, expires_on, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+                    (&x.name, &x.unit, x.purchased, x.on_hand, &x.memo, &x.expires_on, now),
                 )?;
                 r.created += 1;
             }
@@ -346,11 +441,12 @@ pub fn commit(
 
 // ---------- 엑셀로 내보내기, 서식 파일 ----------
 
-const HEADERS: [(&str, f64); 5] = [
+const HEADERS: [(&str, f64); 6] = [
     ("약품명", 28.0),
     ("단위", 8.0),
     ("구입 수량", 10.0),
     ("보유 수량", 10.0),
+    ("유통기한", 12.0),
     ("비고", 30.0),
 ];
 
@@ -384,7 +480,8 @@ fn book(list: &[Medicine]) -> Result<Workbook, rust_xlsxwriter::XlsxError> {
         ws.write_string(r, 1, &m.unit)?;
         ws.write_number(r, 2, m.purchased as f64)?;
         ws.write_number(r, 3, m.on_hand as f64)?;
-        ws.write_string(r, 4, &m.memo)?;
+        ws.write_string(r, 4, m.expires_on.as_deref().unwrap_or(""))?;
+        ws.write_string(r, 5, &m.memo)?;
     }
     ws.set_freeze_panes(1, 0)?;
     Ok(wb)
@@ -419,6 +516,7 @@ mod tests {
             purchased: buy,
             on_hand: have,
             memo: String::new(),
+            expires_on: None,
         }
     }
 
@@ -482,7 +580,8 @@ mod tests {
                 unit: Some(1),
                 purchased: Some(2),
                 on_hand: Some(3),
-                memo: Some(4)
+                memo: Some(4),
+                expires: None,
             }
         );
         let p = plan(&c, &session, &o.suggested).unwrap();
@@ -491,7 +590,8 @@ mod tests {
             MedPlan {
                 fresh: 1,
                 existing: 1,
-                skipped: 2
+                skipped: 2,
+                bad_expiry: 0,
             },
             "이름 없는 줄, 수량이 숫자가 아닌 줄"
         );
@@ -532,6 +632,70 @@ mod tests {
     }
 
     #[test]
+    fn expiry_dates_are_read_in_common_forms() {
+        assert_eq!(parse_date("2027-03-31").as_deref(), Some("2027-03-31"));
+        assert_eq!(parse_date("2027.3.1").as_deref(), Some("2027-03-01"));
+        assert_eq!(parse_date("2027. 3. 1.").as_deref(), Some("2027-03-01"));
+        assert_eq!(parse_date("2027/12/5").as_deref(), Some("2027-12-05"));
+        assert_eq!(parse_date("20280229").as_deref(), Some("2028-02-29"));
+        assert_eq!(parse_date("27.3.31").as_deref(), Some("2027-03-31"));
+        assert_eq!(
+            parse_date("2027-02").as_deref(),
+            Some("2027-02-28"),
+            "달까지만 쓰면 그 달 마지막 날"
+        );
+        assert_eq!(
+            parse_date("2027-03-31 00:00").as_deref(),
+            Some("2027-03-31")
+        );
+        assert_eq!(parse_date("2027-02-29"), None);
+        assert_eq!(parse_date("내년"), None);
+        assert_eq!(parse_date("2027-13-01"), None);
+    }
+
+    #[test]
+    fn expiry_is_saved_imported_and_exported() {
+        let mut c = db();
+        let mut x = inp("가상정", "정", 10, 10);
+        x.expires_on = Some("2027.3.31".into());
+        let a = create(&c, &x).unwrap();
+        assert_eq!(a.expires_on.as_deref(), Some("2027-03-31"));
+        x.expires_on = Some("  ".into());
+        assert_eq!(update(&c, a.id, &x).unwrap().expires_on, None);
+        x.expires_on = Some("언젠가".into());
+        assert_eq!(
+            update(&c, a.id, &x).unwrap_err(),
+            AppError::Validation {
+                field: "expires_on"
+            }
+        );
+        let s = sheet(&[
+            &["약품명", "단위", "보유 수량", "유통기한"],
+            &["가상정", "정", "5", "2028-01-31"],
+            &["가상시럽", "병", "1", "모름"],
+            &["가상밴드", "개", "1", ""],
+        ]);
+        let (o, session) = open(s, "약품.xlsx".into());
+        assert_eq!(o.suggested.expires, Some(3));
+        let p = plan(&c, &session, &o.suggested).unwrap();
+        assert_eq!((p.fresh, p.existing, p.bad_expiry), (2, 1, 1));
+        commit(&mut c, &session, &o.suggested, true).unwrap();
+        let all = list(&c).unwrap();
+        let e = |n: &str| all.iter().find(|m| m.name == n).unwrap().expires_on.clone();
+        assert_eq!(e("가상정").as_deref(), Some("2028-01-31"));
+        assert_eq!(e("가상시럽"), None);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("약품.xlsx");
+        export(&c, &path).unwrap();
+        let rows = crate::roster_import::read_file(&path).unwrap().rows;
+        assert_eq!(rows[0][4], "유통기한");
+        assert!(
+            rows.iter()
+                .any(|r| r[0] == "가상정" && r[4] == "2028-01-31")
+        );
+    }
+
+    #[test]
     fn export_and_template_write_xlsx() {
         let c = db();
         create(&c, &inp("=가상", "정", 1, 2)).unwrap();
@@ -539,7 +703,7 @@ mod tests {
         let p = dir.path().join("약품.xlsx");
         assert_eq!(export(&c, &p).unwrap(), 1);
         let sheet = crate::roster_import::read_file(&p).unwrap();
-        assert_eq!(sheet.rows[1], vec!["=가상", "정", "1", "2", ""]);
+        assert_eq!(sheet.rows[1], vec!["=가상", "정", "1", "2", "", ""]);
         let t = dir.path().join("서식.xlsx");
         template(&t).unwrap();
         assert_eq!(crate::roster_import::read_file(&t).unwrap().rows.len(), 1);

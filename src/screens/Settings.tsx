@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type Approval, type LookupKind } from "../api";
+import { api, DRUG_SITE_LABEL, type Approval, type DrugSite, type LookupKind, type MedSettings } from "../api";
 import { Kbd, PENCIL } from "../components/Brand";
 import { CHEV_R, type ShowToast } from "../components/Ui";
 
@@ -18,6 +18,7 @@ export function Settings(props: {
   onImportRecords: (hasBatches: boolean) => void;
   backupLine: string;
   toast: ShowToast;
+  onMedChanged: (m: MedSettings) => void;
 }) {
   const [trash, setTrash] = useState<number | null>(null);
   const [nCat, setNCat] = useState<number | null>(null);
@@ -25,6 +26,7 @@ export function Settings(props: {
   const [appr, setAppr] = useState<Approval | null>(null);
   const [editing, setEditing] = useState(false);
   const [batches, setBatches] = useState<number | null>(null);
+  const [med, setMed] = useState<MedSettings | null>(null);
 
   useEffect(() => {
     api.trashList().then((r) => setTrash(r.length)).catch(() => undefined);
@@ -32,6 +34,7 @@ export function Settings(props: {
     api.lookupAll("action").then((r) => setNAct(r.filter((x) => x.active).length)).catch(() => undefined);
     api.approvalGet().then(setAppr).catch(() => undefined);
     api.importBatches().then((b) => setBatches(b.length)).catch(() => undefined);
+    api.medSettings().then(setMed).catch(() => undefined);
   }, []);
 
   const row = (title: string, sub: string, value: string, onClick: () => void) => (
@@ -96,6 +99,69 @@ export function Settings(props: {
           )}
         </div>
       </section>
+      {med && (
+        <section className="setgroup" aria-labelledby="sg4">
+          <h2 id="sg4" className="sg">
+            약품
+          </h2>
+          <div className="day2">
+            <div className="setrow static">
+              <span className="sm2">
+                <span className="t">유통기한 알림</span>
+                <span className="s">기한이 가까운 약품을 일지 목록 위와 사이드바에 알려요</span>
+              </span>
+              <span className="seg3 setseg" role="radiogroup" aria-label="유통기한 알림">
+                {([30, 7, 0] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    role="radio"
+                    aria-checked={med.expiry_days === d}
+                    onClick={() =>
+                      api
+                        .medExpiryDaysSet(d)
+                        .then((m) => {
+                          setMed(m);
+                          props.onMedChanged(m);
+                        })
+                        .catch(() => props.toast({ title: "바꾸지 못했어요", ms: 3000 }))
+                    }
+                  >
+                    {d === 30 ? "한 달 전" : d === 7 ? "일주일 전" : "끄기"}
+                  </button>
+                ))}
+              </span>
+            </div>
+            <div className="setrow static">
+              <span className="sm2">
+                <span className="t">약품 정보 사이트</span>
+                <span className="s">약품명 옆 돋보기를 누르면 이 사이트에서 찾아요</span>
+              </span>
+              <span className="seg3 setseg" role="radiogroup" aria-label="약품 정보 사이트">
+                {(Object.keys(DRUG_SITE_LABEL) as DrugSite[]).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={med.drug_site === k}
+                    onClick={() =>
+                      api
+                        .drugSiteSet(k)
+                        .then((m) => {
+                          setMed(m);
+                          props.onMedChanged(m);
+                        })
+                        .catch(() => props.toast({ title: "바꾸지 못했어요", ms: 3000 }))
+                    }
+                  >
+                    {DRUG_SITE_LABEL[k]}
+                  </button>
+                ))}
+              </span>
+            </div>
+          </div>
+        </section>
+      )}
       <section className="setgroup" aria-labelledby="sg3">
         <h2 id="sg3" className="sg">
           자료

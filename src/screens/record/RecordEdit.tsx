@@ -218,6 +218,8 @@ export function RecordEdit(props: { id: number; onClose: () => void; onSaved: (r
           items={cats}
           selected={form.categoryIds}
           onChange={(ids) => patch({ categoryIds: ids })}
+          addKind="category"
+          onAdded={(it) => setCats((c) => [...c, it])}
           required="분류를 하나 이상 골라 주세요"
           onBack={back}
           onNext={back}
@@ -236,6 +238,8 @@ export function RecordEdit(props: { id: number; onClose: () => void; onSaved: (r
           items={acts}
           selected={form.actionIds}
           onChange={(ids) => patch({ actionIds: ids })}
+          addKind="action"
+          onAdded={(it) => setActs((c) => [...c, it])}
           memo={etc !== null && form.actionIds.includes(etc) ? { value: form.actionMemo, onChange: (v) => patch({ actionMemo: v }) } : undefined}
           onBack={back}
           onNext={back}

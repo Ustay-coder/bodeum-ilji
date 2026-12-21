@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
-import { api, isAppError, type Medicine, type MedicineInput } from "../api";
+import { api, daysLeft, expiringSoon, isAppError, ymd, type Medicine, type MedicineInput } from "../api";
 import { Kbd, PENCIL } from "../components/Brand";
 import { ConfirmDialog, EmptyCard, SEARCH, SidePanel, useEsc, type ShowToast } from "../components/Ui";
 import { md } from "../time";
@@ -11,7 +11,7 @@ import { reducedMotion } from "./onboarding/motion";
 const PAGE = 10;
 const ROW = ".mrow[data-id]";
 /** 고친 칸을 찾는 자리 */
-const CELL: Record<keyof MedicineInput, string> = { name: ".c-name", unit: ".c-unit", purchased: ".c-num.sub", on_hand: ".c-num.have", memo: ".c-memo" };
+const CELL: Record<keyof MedicineInput, string> = { name: ".c-name", unit: ".c-unit", purchased: ".c-num.sub", on_hand: ".c-num.have", memo: ".c-memo", expires_on: ".c-exp" };
 
 /** 다시 읽은 목록에서 보여 주고 빛낼 줄: 저장한 약품 하나(changed는 고친 칸, 새로 넣었으면 null) 또는 엑셀로 가져온 약품들 */
 type Landing = { ids: number[]; changed: (keyof MedicineInput)[] | null };
@@ -23,6 +23,60 @@ export const PILL_ICON = (
     <path d="M12 11.5v5M9.5 14h5" />
   </svg>
 );
+/** 약품 정보 찾기 돋보기 (v0.5 FR-J02-1) */
+const LOUPE = (
+  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="10.5" cy="10.5" r="6" />
+    <path d="M15 15l5 5" />
+  </svg>
+);
+
+/** 유통기한 칸: "2027.03.31" 아래 남은 날. 알림 기간 안이면 주황 "D-12", 지났으면 빨강 "기한 지남" */
+function Expiry(props: { value: string | null; days: number }) {
+  if (!props.value) return <span className="muted">-</span>;
+  const d = daysLeft(props.value) ?? 0;
+  const tone = d < 0 ? "over" : d <= Math.max(props.days, 0) ? "soon" : "";
+  return (
+    <>
+      <span className="ed">{props.value.replace(/-/g, ".")}</span>
+      {tone && <span className={`dday ${tone}`}>{d < 0 ? "기한 지남" : d === 0 ? "오늘까지" : `D-${d}`}</span>}
+    </>
+  );
+}
+
+/** 약품 정보 사이트에서 찾기. 줄 고치기와 겹치지 않게 누름을 줄로 넘기지 않는다 */
+/**
+ * 약품 정보 찾기 (FR-J02-1). 12-21 김지안 "돋보기만 있으면 찾기 어렵다": 아이콘 + 글자 "정보 ↗"로 늘 보이게 하고,
+ * 고치기 패널에는 "드럭인포에서 약품 정보 보기 ↗" 버튼으로 크게. 누르면 PC 기본 브라우저가 열린다.
+ */
+export function DrugLookup(props: { name: string; site: string; onFail: () => void; wide?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={props.wide ? "loupe wide" : "loupe"}
+      title={`${props.site}에서 ${props.name} 찾기 (브라우저가 열려요)`}
+      aria-label={`${props.name} 약품 정보 찾기 (${props.site}, 브라우저가 열려요)`}
+      onClick={(e) => {
+        e.stopPropagation();
+        // 눌렀다는 것이 바로 보이게: 돋보기가 한 번 커졌다 돌아오며 보라로 물든다 (브라우저는 따로 뜬다)
+        if (!reducedMotion())
+          e.currentTarget.animate(
+            [{ transform: "none" }, { transform: "scale(1.25) rotate(-8deg)", color: "#5548A8", offset: 0.4 }, { transform: "none" }],
+            { duration: 360, easing: "cubic-bezier(.3,.7,.2,1)" },
+          );
+        api.drugInfoOpen(props.name).catch(props.onFail);
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {LOUPE}
+      <span>{props.wide ? `${props.site}에서 약품 정보 보기` : "정보"}</span>
+      <span className="ext" aria-hidden="true">
+        ↗
+      </span>
+    </button>
+  );
+}
+
 const DOWNLOAD = (
   <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
@@ -42,6 +96,13 @@ export function Medicines(props: {
   onAddingDone: () => void;
   /** 엑셀로 막 가져왔으면 그 결과. 처음 그릴 때 가져온 줄을 빛낸다 */
   imported?: { created: number; updated: number } | null;
+  /** 유통기한 알림 기간(30·7·0일)과 약품 정보 사이트 이름 */
+  expiryDays: number;
+  siteName: string;
+  /** 알림 줄에서 들어오면 유통기한이 가까운 약품만 */
+  soonOnly?: boolean;
+  /** 목록을 다시 읽을 때마다 (사이드바 유통기한 개수) */
+  onListed?: (list: Medicine[]) => void;
 }) {
   const [list, setList] = useState<Medicine[] | null>(null);
   const [error, setError] = useState(false);
@@ -49,22 +110,36 @@ export function Medicines(props: {
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Medicine | null>(null);
   const [n, setN] = useState(0);
+  /** 요약 줄 보기 묶음: 전체 · 다 쓴 약품 · 유통기한 임박 (12-21 김지안 "따로따로 노는 느낌" → 한 묶음 탭) */
+  const [view, setView] = useState<"all" | "out" | "soon">(props.soonOnly ? "soon" : "all");
+  const soon = view === "soon";
+  const [findOpen, setFindOpen] = useState(false);
+  const findIn = useRef<HTMLInputElement>(null);
+  const today = ymd();
 
   useEffect(() => {
     api
       .medicineList()
-      .then(setList)
+      .then((l) => {
+        setList(l);
+        props.onListed?.(l);
+      })
       .catch(() => setError(true));
   }, [props.reload, n]);
 
   const shown = useMemo(() => {
     const t = q.replace(/\s+/g, "");
-    return (list ?? []).filter((m) => !t || `${m.name}${m.memo}`.replace(/\s+/g, "").includes(t));
-  }, [list, q]);
+    return (list ?? [])
+      .filter((m) => !t || `${m.name}${m.memo}`.replace(/\s+/g, "").includes(t))
+      .filter((m) => !soon || expiringSoon(m, props.expiryDays, today))
+      .filter((m) => view !== "out" || m.on_hand === 0)
+      .sort((a, b) => (soon ? (a.expires_on ?? "").localeCompare(b.expires_on ?? "") : 0));
+  }, [list, q, soon, view, props.expiryDays, today]);
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const cur = Math.min(page, pages - 1);
   const rows = shown.slice(cur * PAGE, cur * PAGE + PAGE);
   const out = (list ?? []).filter((m) => m.on_hand === 0).length;
+  const near = (list ?? []).filter((m) => expiringSoon(m, props.expiryDays, today)).length;
   const last = (list ?? []).reduce((a, m) => Math.max(a, m.updated_at), 0);
   const word = q.trim();
 
@@ -92,11 +167,12 @@ export function Medicines(props: {
       if (i >= 0 && Math.floor(i / PAGE) !== cur) return setPage(Math.floor(i / PAGE));
       landing.current = null;
     }
-    drawn.current = { list, ids: rows.map((m) => m.id), q, cur };
+    const qk = `${q}\u0000${view}`;
+    drawn.current = { list, ids: rows.map((m) => m.id), q: qk, cur };
     const all = [...root.querySelectorAll<HTMLElement>(ROW)];
     const mine = all.filter((el) => ids.has(Number(el.dataset.id)));
-    const paged = !before || (before.q === q && before.cur !== cur);
-    if (before && before.q !== q) {
+    const paged = !before || (before.q === qk && before.cur !== cur);
+    if (before && before.q !== qk) {
       // 검색 결과: 자리가 바뀐 줄이 차례로 떠오르고, 0.25초 쉬면 찾은 말이 한 번 빛난다
       enterRows(root, before.ids, ROW);
       window.clearTimeout(pulse.current);
@@ -105,6 +181,16 @@ export function Medicines(props: {
       // 처음 그릴 때·쪽을 넘길 때: 재고 막대가 0에서 차고, 넘긴 쪽이면 줄이 그쪽에서 들어온다
       if (before) slideRows(all.filter((el) => !mine.includes(el)), cur > before.cur ? 24 : -24);
       fillGauges(root.querySelectorAll<HTMLElement>(".gauge i"));
+      // 처음 열 때: 유통기한 꼬리표가 막대가 찬 뒤 차례로 톡 나타난다 (알림 줄에서 왔으면 눈이 바로 간다)
+      if (!before && !reducedMotion())
+        root.querySelectorAll<HTMLElement>(".dday").forEach((el, j) =>
+          el.animate([{ transform: "scale(.6)", opacity: 0 }, { transform: "scale(1.08)", opacity: 1, offset: 0.6 }, { transform: "none" }], {
+            duration: 300,
+            delay: 220 + Math.min(j, 9) * 40,
+            easing: "cubic-bezier(.3,.7,.2,1)",
+            fill: "backwards",
+          }),
+        );
     }
     const one = mine.length === 1 ? mine[0] : null;
     if (one) {
@@ -123,7 +209,7 @@ export function Medicines(props: {
       if (!paged) fillGauges(el.querySelectorAll<HTMLElement>(".gauge i"));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, q, cur]);
+  }, [list, q, cur, view]);
 
   async function exportXlsx() {
     const path = await save({ defaultPath: "약품현황.xlsx", filters: [{ name: "엑셀", extensions: ["xlsx"] }] }).catch(() => null);
@@ -155,82 +241,105 @@ export function Medicines(props: {
       ) : (
         <>
           <div className="msum">
-            <span>
-              약품{" "}
-              <b>
-                {/* 가져온 뒤 처음 그릴 때는 가져오기 전 수에서 세어 간다 */}
-                <Count n={list.length} from={!drawn.current && props.imported ? Math.max(0, list.length - props.imported.created) : undefined} />
-              </b>
-              가지
-            </span>
-            {out > 0 && (
-              <>
-                <span className="sep" aria-hidden="true">
-                  ·
-                </span>
-                <span>
+            {/* 보기 묶음 하나: 전체 · 다 쓴 약품 · 유통기한 임박. 누르면 그 약품만 (일지 목록 기간 탭과 같은 모양) */}
+            <span className="tabs2 mview" role="tablist" aria-label="약품 보기">
+              <button type="button" role="tab" aria-selected={view === "all"} onClick={() => (setView("all"), setPage(0))}>
+                전체{" "}
+                <b>
+                  {/* 가져온 뒤 처음 그릴 때는 가져오기 전 수에서 세어 간다 */}
+                  <Count n={list.length} from={!drawn.current && props.imported ? Math.max(0, list.length - props.imported.created) : undefined} />
+                </b>
+              </button>
+              {(out > 0 || view === "out") && (
+                <button type="button" role="tab" aria-selected={view === "out"} onClick={() => (setView("out"), setPage(0))}>
                   다 쓴 약품{" "}
                   <b className="warn">
                     <Count n={out} from={drawn.current ? 0 : out} />
                   </b>
-                </span>
-              </>
-            )}
-            {last > 0 && (
-              <>
-                <span className="sep" aria-hidden="true">
-                  ·
-                </span>
-                <span>마지막 고침 {md(last)}</span>
-              </>
-            )}
+                </button>
+              )}
+              {(near > 0 || soon) && (
+                <button type="button" role="tab" aria-selected={soon} onClick={() => (setView("soon"), setPage(0))}>
+                  유통기한 임박{" "}
+                  <b className="warn">
+                    <Count n={near} />
+                  </b>
+                </button>
+              )}
+            </span>
             <span className="msum-r">
-              <label className={`finder solo ${q ? "wide" : ""}`}>
+              {/* 검색: 평소엔 돋보기 단추만, 누르면 칸이 왼쪽으로 늘어난다 (일지 목록 검색칸처럼). 글자가 있으면 펼친 채 */}
+              <label className={`finder icon ${findOpen || q ? "wide" : ""}`} title="약품 검색">
                 <span className="fq">
                   {SEARCH}
                   <input
+                    ref={findIn}
                     aria-label="약품 검색"
-                    placeholder="약품 검색"
+                    placeholder="약품 이름·비고"
                     maxLength={30}
                     value={q}
+                    onFocus={() => setFindOpen(true)}
+                    onBlur={() => setFindOpen(false)}
                     onChange={(e) => {
                       setQ(e.target.value);
                       setPage(0);
                     }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.stopPropagation();
+                        if (q) setQ("");
+                        else e.currentTarget.blur();
+                      }
+                    }}
                   />
                   {q && (
-                    <button type="button" className="clr" aria-label="검색어 지우기" onClick={() => setQ("")}>
+                    <button type="button" className="clr" aria-label="검색어 지우기" onMouseDown={(e) => e.preventDefault()} onClick={() => setQ("")}>
                       ✕
                     </button>
                   )}
                 </span>
               </label>
-              <button type="button" className="tlink plain" onClick={exportXlsx}>
-                {DOWNLOAD}내보내기
+              <button type="button" className="ibtn" onClick={exportXlsx} aria-label="엑셀로 내보내기" title="엑셀로 내보내기">
+                {DOWNLOAD}
               </button>
             </span>
           </div>
-          <div className="mtable" role="table" aria-label="약품 현황" ref={table}>
+          <div className="mtable medt" role="table" aria-label="약품 현황" ref={table}>
             <div className="mrow mhead" role="row">
               <span role="columnheader" className="c-name">약품명</span>
               <span role="columnheader" className="c-unit">단위</span>
               <span role="columnheader" className="c-num">구입 수량</span>
               <span role="columnheader" className="c-num">보유 수량</span>
+              <span role="columnheader" className="c-exp">유통기한</span>
               <span role="columnheader" className="c-memo">비고</span>
               <span className="c-tool" />
             </div>
             {rows.map((m) => (
-              <button
+              // 줄 안에 돋보기 단추가 있어 줄은 단추가 아닌 div (Enter·Space로도 고치기)
+              <div
                 key={m.id}
-                type="button"
                 role="row"
+                tabIndex={0}
                 data-id={m.id}
-                className={`mrow ${editing?.id === m.id ? "sel" : ""}`}
+                className={`mrow click ${editing?.id === m.id ? "sel" : ""}`}
                 onClick={() => setEditing(m)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setEditing(m);
+                  }
+                }}
                 aria-label={`${m.name} 고치기`}
               >
                 <span role="cell" className="c-name">
-                  <Mark text={m.name} word={word} />
+                  <span className="nm">
+                    <Mark text={m.name} word={word} />
+                  </span>
+                  <DrugLookup
+                    name={m.name}
+                    site={props.siteName}
+                    onFail={() => props.toast({ title: "브라우저를 열지 못했어요", detail: "인터넷 브라우저가 있는지 확인해 주세요", ms: 4000 })}
+                  />
                 </span>
                 <span role="cell" className="c-unit">{m.unit}</span>
                 <span role="cell" className="c-num sub">
@@ -245,13 +354,16 @@ export function Medicines(props: {
                     </span>
                   )}
                 </span>
+                <span role="cell" className="c-exp">
+                  <Expiry value={m.expires_on} days={props.expiryDays} />
+                </span>
                 <span role="cell" className="c-memo">{m.memo}</span>
                 <span className="c-tool" aria-hidden="true">
                   {PENCIL}
                 </span>
-              </button>
+              </div>
             ))}
-            {list && shown.length === 0 && <div className="mempty">‘{q}’ 약품이 없어요</div>}
+            {list && shown.length === 0 && <div className="mempty">{q ? `‘${q}’ 약품이 없어요` : "유통기한이 가까운 약품이 없어요"}</div>}
             {shown.length > PAGE && (
               <nav className="pager" aria-label="쪽">
                 <span className="muted small">
@@ -285,6 +397,9 @@ export function Medicines(props: {
         <MedicinePanel
           key={editing?.id ?? "new"}
           med={editing}
+          expiryDays={props.expiryDays}
+          siteName={props.siteName}
+          onLookupFail={() => props.toast({ title: "브라우저를 열지 못했어요", detail: "인터넷 브라우저가 있는지 확인해 주세요", ms: 4000 })}
           onClose={closePanel}
           onSaved={(m, created) => {
             const old = editing;
@@ -303,6 +418,49 @@ export function Medicines(props: {
       )}
     </>
   );
+}
+
+/** 일지 목록 위 유통기한 알림 줄 (v0.5 FR-J02). 나중에 = 그날 하루 숨김 */
+export function ExpiryBanner(props: { count: number; expired: number; days: number; onOpen: () => void; onLater: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={ref} className="bkban" role="status">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B4541F" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="5" y="3" width="14" height="5" rx="1.5" />
+        <path d="M6.5 8h11v11a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2z" />
+        <path d="M12 11.5v3.5M12 17.5v.01" />
+      </svg>
+      <span className="t">
+        {props.expired > 0 ? (
+          <>
+            유통기한이 <b>지난 약품 {props.expired}가지</b>
+            {props.count > props.expired ? `, ${props.days === 30 ? "한 달" : "일주일"} 안에 끝나는 약품 ${props.count - props.expired}가지` : ""}가 있어요.
+          </>
+        ) : (
+          <>
+            유통기한이 {props.days === 30 ? "한 달" : "일주일"} 안에 끝나는 <b>약품 {props.count}가지</b>가 있어요.
+          </>
+        )}
+      </span>
+      <span className="a">
+        <button type="button" className="lnk mute" onClick={() => foldAway(ref.current, props.onLater)}>
+          나중에
+        </button>
+        <button type="button" className="b1 xs" onClick={props.onOpen}>
+          약품 현황 보기
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** 패널 유통기한 옆 남은 날: "D-12"·"기한 지남", 알림 기간 밖이면 "312일 남음". 날짜를 바꾸면 톡 나타난다 */
+function ExpiryHint(props: { value: string; days: number }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(props.value)) return null;
+  const d = daysLeft(props.value);
+  if (d === null) return null;
+  const tone = d < 0 ? "over" : d <= Math.max(props.days, 0) ? "soon" : "far";
+  return <span className={`dday ${tone} ddnew`}>{d < 0 ? "기한 지남" : d === 0 ? "오늘까지" : tone === "far" ? `${d.toLocaleString()}일 남음` : `D-${d}`}</span>;
 }
 
 /** 1 2 3 … 9 처럼 쪽 번호 (-1은 줄임표) */
@@ -338,8 +496,9 @@ export function MedAddMenu(props: { onOne: () => void; onImport: () => void; onC
   );
 }
 
-type Draft = { name: string; unit: string; purchased: string; on_hand: string; memo: string };
+type Draft = { name: string; unit: string; purchased: string; on_hand: string; memo: string; expires_on: string };
 const toDraft = (m: Medicine | null): Draft => ({
+  expires_on: m?.expires_on ?? "",
   name: m?.name ?? "",
   unit: m?.unit ?? "",
   purchased: m ? String(m.purchased) : "",
@@ -351,6 +510,9 @@ const qty = (v: string) => (v.trim() === "" ? 0 : Number.parseInt(v, 10));
 /** 약품 고치기·추가 패널 (520 폭, 칸을 위아래로 쌓고 수량은 −/+). 아래 약품 지우기·취소·저장 */
 function MedicinePanel(props: {
   med: Medicine | null;
+  expiryDays: number;
+  siteName: string;
+  onLookupFail: () => void;
   onClose: () => void;
   onSaved: (m: Medicine, created: boolean) => void;
   onDeleted: (m: Medicine) => void;
@@ -369,7 +531,14 @@ function MedicinePanel(props: {
       setErr("약품명을 넣어 주세요.");
       return;
     }
-    const input: MedicineInput = { name: d.name, unit: d.unit, purchased: qty(d.purchased), on_hand: qty(d.on_hand), memo: d.memo };
+    const input: MedicineInput = {
+      name: d.name,
+      unit: d.unit,
+      purchased: qty(d.purchased),
+      on_hand: qty(d.on_hand),
+      memo: d.memo,
+      expires_on: d.expires_on || null,
+    };
     setBusy(true);
     setErr(null);
     try {
@@ -377,7 +546,13 @@ function MedicinePanel(props: {
       props.onSaved(out, !m);
     } catch (e) {
       setBusy(false);
-      setErr(isAppError(e) && e.code === "DUPLICATE_NAME" ? "이름과 단위가 같은 약품이 이미 있어요." : "저장하지 못했어요. 다시 해 주세요.");
+      setErr(
+        isAppError(e) && e.code === "DUPLICATE_NAME"
+          ? "이름과 단위가 같은 약품이 이미 있어요."
+          : isAppError(e) && e.code === "VALIDATION" && e.field === "expires_on"
+            ? "유통기한 날짜를 다시 확인해 주세요."
+            : "저장하지 못했어요. 다시 해 주세요.",
+      );
     }
   }
 
@@ -425,6 +600,11 @@ function MedicinePanel(props: {
           <span className="sl">약품명</span>
           <input ref={first} className="in" maxLength={50} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
         </label>
+        {d.name.trim() && (
+          <span className="lookrow">
+            <DrugLookup name={d.name.trim()} site={props.siteName} onFail={props.onLookupFail} wide />
+          </span>
+        )}
         <label className="sfield" style={{ width: 160 }}>
           <span className="sl">
             단위<em className="opt">선택</em>
@@ -440,6 +620,25 @@ function MedicinePanel(props: {
           hint={changed && m ? `${m.on_hand.toLocaleString()} → ${qty(d.on_hand).toLocaleString()}` : undefined}
         />
         <hr className="mdiv" />
+        {/* 유통기한과 비고는 한 묶음. 날짜를 고르면 옆에 남은 날이 바로 보인다 (표와 같은 꼬리표) */}
+        <div className="sfield">
+          <span className="sl">
+            유통기한<em className="opt">선택</em>
+          </span>
+          <span className="expline">
+            <input
+              className="in"
+              type="date"
+              min="2000-01-01"
+              max="2100-12-31"
+              style={{ width: 220 }}
+              value={d.expires_on}
+              aria-label="유통기한"
+              onChange={(e) => setD({ ...d, expires_on: e.target.value })}
+            />
+            <ExpiryHint key={d.expires_on} value={d.expires_on} days={props.expiryDays} />
+          </span>
+        </div>
         <label className="sfield">
           <span className="sl">
             비고<em className="opt">선택</em>

@@ -22,7 +22,8 @@ export type Leaving = {
   dot: number;
 };
 
-export function snapshot(root: HTMLElement | null, from: number, to: number): Leaving | null {
+/** pickSteps: 고른 타일이 스테퍼 점으로 날아가는 단계 (상담 기록 ②⑤, 응급 후송 ④) */
+export function snapshot(root: HTMLElement | null, from: number, to: number, pickSteps: number[] = [1, 4]): Leaving | null {
   const main = root?.querySelector<HTMLElement>(".rec-main:not(.rec-ghost)");
   const col = main?.querySelector<HTMLElement>(".rec-col");
   if (!main || !col || reducedMotion()) return null;
@@ -35,7 +36,7 @@ export function snapshot(root: HTMLElement | null, from: number, to: number): Le
     }
   }
   const picks =
-    (from === 1 || from === 4) && to > from
+    pickSteps.includes(from) && to > from
       ? [...col.querySelectorAll('.tile[aria-pressed="true"] > span:not(.no):not(.tick)')].map((el) => ({
           label: el.textContent ?? "",
           at: el.getBoundingClientRect(),

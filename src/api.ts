@@ -55,10 +55,48 @@ export type ClassCount = { grade: number; class_no: number; count: number };
 export type Approval = { on: boolean; labels: string[] };
 
 /** 약품 현황 (FR-H) */
-export type Medicine = { id: number; name: string; unit: string; purchased: number; on_hand: number; memo: string; updated_at: number };
-export type MedicineInput = { name: string; unit: string; purchased: number; on_hand: number; memo: string };
-export type MedField = "name" | "unit" | "purchased" | "on_hand" | "memo";
-export type MedPlan = { fresh: number; existing: number; skipped: number };
+export type Medicine = {
+  id: number;
+  name: string;
+  unit: string;
+  purchased: number;
+  on_hand: number;
+  memo: string;
+  /** 유통기한 "YYYY-MM-DD" (v0.5) */
+  expires_on: string | null;
+  updated_at: number;
+};
+export type MedicineInput = { name: string; unit: string; purchased: number; on_hand: number; memo: string; expires_on: string | null };
+export type MedField = "name" | "unit" | "purchased" | "on_hand" | "memo" | "expires";
+export type MedPlan = { fresh: number; existing: number; skipped: number; bad_expiry: number };
+/** 유통기한 알림(30·7·0일)과 약품 정보 사이트 (v0.5 FR-J02) */
+export type DrugSite = "druginfo" | "healthkr" | "nedrug";
+export type MedSettings = { expiry_days: 0 | 7 | 30; snoozed_on: string | null; drug_site: DrugSite };
+export const DRUG_SITE_LABEL: Record<DrugSite, string> = { druginfo: "드럭인포", healthkr: "약학정보원", nedrug: "의약품안전나라" };
+
+/** 응급환자 후송 기록 (v0.5 FR-J03) */
+export type Transport = {
+  id: number;
+  occurred_at: number;
+  student_id: number | null;
+  student_name: string;
+  grade: number | null;
+  class_no: number | null;
+  symptom: string;
+  first_aid: string;
+  hospital: string;
+  method: string;
+  result: string;
+  created_at: number;
+  updated_at: number;
+};
+export type TransportInput = Omit<Transport, "id" | "created_at" | "updated_at">;
+export const TRANSPORT_METHODS = ["119 구급차", "보호자", "교직원 차량", "기타"];
+
+/** 통계 (v0.5 FR-J05) */
+export type StatCount = { name: string; records: number; students: number };
+export type StatClass = { grade: number | null; class_no: number | null; records: number; students: number };
+export type Stats = { records: number; students: number; transports: number; by_category: StatCount[]; by_action: StatCount[]; by_class: StatClass[] };
 /** 엑셀 가져오기 ② 열 확인에 쓰는 열 목록 (명부·약품·기존 기록 공통) */
 export type SheetOpened<K extends string> = { file_name: string; row_count: number; columns: Column[]; suggested: Record<K, number | null> };
 /** 학년·반·번호·성별은 비워도 된다 (null). 이름만 필수. */
@@ -196,6 +234,20 @@ export const api = {
   schoolNameSet: (name: string) => invoke<string | null>("school_name_set", { name }),
   approvalGet: () => invoke<Approval>("approval_get"),
   approvalSet: (approval: Approval) => invoke<Approval>("approval_set", { approval }),
+  medSettings: () => invoke<MedSettings>("med_settings_get"),
+  medExpiryDaysSet: (days: number) => invoke<MedSettings>("med_expiry_days_set", { days }),
+  medExpirySnooze: (today: string) => invoke<void>("med_expiry_snooze", { today }),
+  drugSiteSet: (site: DrugSite) => invoke<MedSettings>("drug_site_set", { site }),
+  /** PC의 기본 브라우저로 약품 정보 사이트에서 약품명을 찾는다 */
+  drugInfoOpen: (name: string) => invoke<void>("drug_info_open", { name }),
+  transportList: () => invoke<Transport[]>("transport_list"),
+  transportCreate: (input: TransportInput) => invoke<Transport>("transport_create", { input }),
+  transportUpdate: (id: number, input: TransportInput) => invoke<Transport>("transport_update", { id, input }),
+  transportDelete: (id: number) => invoke<void>("transport_delete", { id }),
+  transportExport: (path: string) =>
+    invoke<number>("transport_export", { path, utcOffsetMin: -new Date().getTimezoneOffset() }),
+  stats: (from: number, to: number) => invoke<Stats>("stats_get", { from, to }),
+  statsExport: (from: number, to: number, period: string, path: string) => invoke<void>("stats_export", { from, to, period, path }),
   medicineList: () => invoke<Medicine[]>("medicine_list"),
   medicineCreate: (input: MedicineInput) => invoke<Medicine>("medicine_create", { input }),
   medicineUpdate: (id: number, input: MedicineInput) => invoke<Medicine>("medicine_update", { id, input }),
@@ -250,6 +302,22 @@ export type BackupInfo = { file_name: string; place: string; at: number; records
 export type BackupStatus = { last: BackupInfo | null; every_days: number; due: boolean; days_since: number | null };
 export type BackupPlace = { dir: string; name: string; free: number | null; removable: boolean; same_disk: boolean };
 
+/** PC 날짜 "YYYY-MM-DD" */
+export function ymd(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+/** 유통기한까지 남은 날 (오늘이 기한이면 0, 지났으면 음수). 기한이 없으면 null */
+export function daysLeft(expires: string | null, today = ymd()): number | null {
+  if (!expires) return null;
+  const t = (v: string) => Date.UTC(+v.slice(0, 4), +v.slice(5, 7) - 1, +v.slice(8, 10));
+  return Math.round((t(expires) - t(today)) / 86_400_000);
+}
+/** 알림 기간(days) 안에 들었거나 지난 약품인가. 알림을 껐으면(0) 지난 것만 */
+export const expiringSoon = (m: Pick<Medicine, "expires_on">, days: number, today = ymd()) => {
+  const d = daysLeft(m.expires_on, today);
+  return d !== null && d <= days;
+};
+
 /** PC 시간대 기준 그날 0시~다음날 0시 (ms) */
 export function dayRange(d = new Date()): [number, number] {
   const from = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -264,9 +332,14 @@ export const seatLabel = (s: Seat) =>
   [s.grade != null && `${s.grade}학년`, s.class_no != null && `${s.class_no}반`, s.number != null && `${s.number}번`]
     .filter(Boolean)
     .join(" ");
-/** 목록용 짧은 표시 "2-3-15". 다 있지 않으면 있는 것만 ("2학년", "3반"), 모두 비면 "" */
+/**
+ * 목록용 짧은 표시 "2-3/15" = 학년-반/번호 (v0.5 FR-J04, 보건교사 의견). 번호가 없으면 "2-3",
+ * 학년·반이 다 있지 않으면 있는 것만 ("2학년", "3반"), 모두 비면 ""
+ */
 export const seatShort = (s: Seat) =>
-  s.grade != null && s.class_no != null && s.number != null ? `${s.grade}-${s.class_no}-${s.number}` : seatLabel(s);
+  s.grade != null && s.class_no != null
+    ? `${s.grade}-${s.class_no}${s.number != null ? `/${s.number}` : ""}`
+    : seatLabel({ grade: s.grade, class_no: s.class_no, number: null });
 /** "2학년 3반 15번 · 여"에서 빈 것을 뺀 줄 */
 export const studentMeta = (s: Seat & { sex: Sex | null }) => [seatLabel(s), sexLabel(s.sex)].filter(Boolean).join(" · ");
 export const statusLabel = (s: Status) => (s === "enrolled" ? "재학" : s === "transferred" ? "전출" : "졸업");
