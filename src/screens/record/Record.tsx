@@ -218,6 +218,8 @@ export function RecordFlow(props: {
           items={cats}
           selected={form.categoryIds}
           onChange={(ids) => patch({ categoryIds: ids })}
+          addKind="category"
+          onAdded={(it) => setCats((c) => [...c, it])}
           required="분류를 하나 이상 골라 주세요"
           onBack={() => go(0)}
           onNext={() => go(2)}
@@ -237,6 +239,8 @@ export function RecordFlow(props: {
           items={acts}
           selected={form.actionIds}
           onChange={(ids) => patch({ actionIds: ids })}
+          addKind="action"
+          onAdded={(it) => setActs((c) => [...c, it])}
           memo={
             etcAction !== null && form.actionIds.includes(etcAction)
               ? { value: form.actionMemo, onChange: (v) => patch({ actionMemo: v }) }

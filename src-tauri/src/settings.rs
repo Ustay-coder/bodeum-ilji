@@ -56,8 +56,114 @@ pub fn set_approval(conn: &Connection, a: &Approval) -> AppResult<Approval> {
     approval(conn)
 }
 
+/// 약품 유통기한 알림과 약품 정보 사이트 (PRD v0.5 FR-J02, J02-1)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MedSettings {
+    /// 유통기한 며칠 전부터 알릴지: 30(한 달 전, 기본) · 7(일주일 전) · 0(끄기)
+    pub expiry_days: i64,
+    /// "나중에"를 누른 날 "YYYY-MM-DD" (그날 하루 알림 줄을 숨긴다)
+    pub snoozed_on: Option<String>,
+    /// 약품 정보 사이트: druginfo(기본) · healthkr · nedrug
+    pub drug_site: String,
+}
+
+pub const DRUG_SITES: [&str; 3] = ["druginfo", "healthkr", "nedrug"];
+
+pub fn med_settings(conn: &Connection) -> AppResult<MedSettings> {
+    let expiry_days = get(conn, "med_expiry_days")?
+        .and_then(|v| v.parse().ok())
+        .filter(|d| [0, 7, 30].contains(d))
+        .unwrap_or(30);
+    let drug_site = get(conn, "drug_site")?
+        .filter(|v| DRUG_SITES.contains(&v.as_str()))
+        .unwrap_or_else(|| DRUG_SITES[0].to_string());
+    Ok(MedSettings {
+        expiry_days,
+        snoozed_on: get(conn, "med_expiry_snoozed_on")?,
+        drug_site,
+    })
+}
+
+pub fn set_expiry_days(conn: &Connection, days: i64) -> AppResult<MedSettings> {
+    if ![0, 7, 30].contains(&days) {
+        return Err(AppError::Validation { field: "days" });
+    }
+    set(conn, "med_expiry_days", &days.to_string())?;
+    med_settings(conn)
+}
+
+/// 알림 줄 "나중에": 화면이 PC 날짜를 준다
+pub fn snooze_expiry(conn: &Connection, today: &str) -> AppResult<()> {
+    if crate::medicines::parse_date(today).as_deref() != Some(today) {
+        return Err(AppError::Validation { field: "today" });
+    }
+    set(conn, "med_expiry_snoozed_on", today)
+}
+
+pub fn set_drug_site(conn: &Connection, site: &str) -> AppResult<MedSettings> {
+    if !DRUG_SITES.contains(&site) {
+        return Err(AppError::Validation { field: "site" });
+    }
+    set(conn, "drug_site", site)?;
+    med_settings(conn)
+}
+
+/// 약품명 검색 주소. 사이트 주소는 여기 한 곳에만 둔다 (사이트가 주소를 바꾸면 여기만 고친다)
+pub fn drug_url(site: &str, name: &str) -> AppResult<String> {
+    let name = clean_name(name);
+    if name.is_empty() || name.chars().count() > 50 {
+        return Err(AppError::Validation { field: "name" });
+    }
+    let q = percent(&name);
+    Ok(match site {
+        "healthkr" => {
+            format!("https://www.health.kr/searchDrug/search_total_result.asp?search_value={q}")
+        }
+        "nedrug" => format!("https://nedrug.mfds.go.kr/searchDrug?searchYn=true&itemName={q}"),
+        _ => format!("https://www.druginfo.co.kr/search2/search.aspx?q={q}"),
+    })
+}
+
+/// 주소에 넣을 글자: 영문·숫자·-_.~ 밖은 UTF-8 %XX
+fn percent(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn med_settings_defaults_and_drug_urls() {
+        let c = crate::students::tests::db();
+        let m = med_settings(&c).unwrap();
+        assert_eq!(
+            (m.expiry_days, m.snoozed_on, m.drug_site.as_str()),
+            (30, None, "druginfo")
+        );
+        assert_eq!(set_expiry_days(&c, 7).unwrap().expiry_days, 7);
+        assert!(set_expiry_days(&c, 5).is_err());
+        snooze_expiry(&c, "2026-12-21").unwrap();
+        assert!(snooze_expiry(&c, "오늘").is_err());
+        assert_eq!(
+            med_settings(&c).unwrap().snoozed_on.as_deref(),
+            Some("2026-12-21")
+        );
+        assert_eq!(set_drug_site(&c, "nedrug").unwrap().drug_site, "nedrug");
+        assert!(set_drug_site(&c, "naver").is_err());
+        assert_eq!(
+            drug_url("druginfo", " 가상 정&").unwrap(),
+            "https://www.druginfo.co.kr/search2/search.aspx?q=%EA%B0%80%EC%83%81%20%EC%A0%95%26"
+        );
+        assert!(drug_url("druginfo", "  ").is_err());
+    }
     use super::*;
     use crate::students::tests::db;
 

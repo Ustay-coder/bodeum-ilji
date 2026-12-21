@@ -17,8 +17,10 @@ use crate::record_import;
 use crate::records::{self, Created, Draft, Lookup, LookupKind, NewRecord, RecordRow};
 use crate::roster_import::{self, CommitResult, Mapping, Opened, Session};
 use crate::search;
-use crate::settings::{self, Approval};
+use crate::settings::{self, Approval, MedSettings};
+use crate::stats::{self, Stats};
 use crate::students::{self, Status, Student, StudentInput};
+use crate::transports::{self, Transport, TransportInput};
 
 /// 열어 둔 명부 엑셀 (② 열 맞추기 ~ ③ 등록 사이)
 #[derive(Default)]
@@ -394,6 +396,114 @@ pub fn medicine_export(db: State<'_, AppDb>, path: String) -> AppResult<usize> {
 #[tauri::command]
 pub fn medicine_template(path: String) -> AppResult<()> {
     medicines::template(std::path::Path::new(&path))
+}
+
+// ---- v0.5: 유통기한 알림·약품 정보 (FR-J02), 응급 후송 (FR-J03), 통계 (FR-J05) ----
+
+#[tauri::command]
+pub fn med_settings_get(db: State<'_, AppDb>) -> AppResult<MedSettings> {
+    with_db(&db, |c| settings::med_settings(c))
+}
+
+#[tauri::command]
+pub fn med_expiry_days_set(db: State<'_, AppDb>, days: i64) -> AppResult<MedSettings> {
+    with_db(&db, |c| settings::set_expiry_days(c, days))
+}
+
+#[tauri::command]
+pub fn med_expiry_snooze(db: State<'_, AppDb>, today: String) -> AppResult<()> {
+    with_db(&db, |c| settings::snooze_expiry(c, &today))
+}
+
+#[tauri::command]
+pub fn drug_site_set(db: State<'_, AppDb>, site: String) -> AppResult<MedSettings> {
+    with_db(&db, |c| settings::set_drug_site(c, &site))
+}
+
+/// 약품명을 약품 정보 사이트에서 찾는 주소를 PC의 기본 브라우저로 연다. 앱이 직접 보내는 것은 없다
+#[tauri::command]
+pub fn drug_info_open(db: State<'_, AppDb>, name: String) -> AppResult<()> {
+    let url = with_db(&db, |c| {
+        settings::drug_url(&settings::med_settings(c)?.drug_site, &name)
+    })?;
+    open_in_browser(&url)
+}
+
+fn open_in_browser(url: &str) -> AppResult<()> {
+    #[cfg(windows)]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt;
+        let mut c = std::process::Command::new("rundll32.exe");
+        c.args(["url.dll,FileProtocolHandler", url])
+            .creation_flags(0x0800_0000);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(url);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(url);
+        c
+    };
+    cmd.spawn().map(|_| ()).map_err(|_| AppError::Storage)
+}
+
+#[tauri::command]
+pub fn transport_list(db: State<'_, AppDb>) -> AppResult<Vec<Transport>> {
+    with_db(&db, |c| transports::list(c))
+}
+
+#[tauri::command]
+pub fn transport_create(db: State<'_, AppDb>, input: TransportInput) -> AppResult<Transport> {
+    with_db(&db, |c| transports::create(c, &input))
+}
+
+#[tauri::command]
+pub fn transport_update(
+    db: State<'_, AppDb>,
+    id: i64,
+    input: TransportInput,
+) -> AppResult<Transport> {
+    with_db(&db, |c| transports::update(c, id, &input))
+}
+
+#[tauri::command]
+pub fn transport_delete(db: State<'_, AppDb>, id: i64) -> AppResult<()> {
+    with_db(&db, |c| transports::delete(c, id))
+}
+
+#[tauri::command]
+pub fn transport_export(
+    db: State<'_, AppDb>,
+    path: String,
+    utc_offset_min: i64,
+) -> AppResult<usize> {
+    with_db(&db, |c| {
+        transports::export(c, std::path::Path::new(&path), utc_offset_min)
+    })
+}
+
+#[tauri::command]
+pub fn stats_get(db: State<'_, AppDb>, from: i64, to: i64) -> AppResult<Stats> {
+    with_db(&db, |c| stats::stats(c, from, to))
+}
+
+#[tauri::command]
+pub fn stats_export(
+    db: State<'_, AppDb>,
+    from: i64,
+    to: i64,
+    period: String,
+    path: String,
+) -> AppResult<()> {
+    with_db(&db, |c| {
+        stats::export(c, from, to, &period, std::path::Path::new(&path))
+    })
 }
 
 fn open_sheet(path: &str) -> AppResult<(roster_import::Sheet, String)> {

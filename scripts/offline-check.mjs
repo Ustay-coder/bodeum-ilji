@@ -89,8 +89,11 @@ const check = (name, problems) => (problems.length ? fails.push(`${name}\n  - ${
   const bannedCrates = ["reqwest", "ureq", "hyper", "curl", "tauri-plugin-http", "tauri-plugin-shell", "tauri-plugin-opener", "tauri-plugin-websocket", "tauri-plugin-upload"];
   const problems = bannedCrates.filter((c) => new RegExp(`^${c}\\s*=`, "m").test(toml)).map((c) => `Cargo.toml 의존성 ${c}`);
   const bannedCode = [/\breqwest::/, /\bTcpStream\b/, /\bUdpSocket\b/, /\bTcpListener\b/, /std::net::/, /https?:\/\//];
+  // 예외 (PRD v0.5 FR-J02-1): 약품 정보 사이트 검색 주소. 앱이 연결하지 않고, 사용자가 돋보기를 누르면 PC의 기본 브라우저가 연다
+  const DRUG_SITES = ["https://www.druginfo.co.kr/", "https://www.health.kr/", "https://nedrug.mfds.go.kr/"];
   for (const f of walk("src-tauri/src", [".rs"])) {
-    const text = read(f);
+    let text = read(f);
+    if (/(^|[\\/])settings\.rs$/.test(f)) for (const u of DRUG_SITES) text = text.split(u).join("");
     for (const re of bannedCode) if (re.test(text)) problems.push(`${f}: ${re}`);
     // 업데이트 기능은 update.rs와 플러그인 등록(lib.rs)에서만 쓴다
     if (/tauri_plugin_updater/.test(text) && !/(^|[\\/])(update|lib)\.rs$/.test(f)) problems.push(`${f}: 업데이트 플러그인 사용`);
