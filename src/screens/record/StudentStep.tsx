@@ -41,8 +41,11 @@ export function StudentStep(props: {
   form: Form;
   patch: (p: Partial<Form>) => void;
   onNext: () => void;
-  onRestore: (payload: string, step: number) => Promise<void>;
+  onRestore?: (payload: string, step: number) => Promise<void>;
   onImportRecords?: () => void;
+  /** 응급 후송 기록(v0.5)에서 쓸 때: 제목을 바꾸고, 한 명만 고르고, 상담 임시 저장 안내는 숨긴다 */
+  title?: string;
+  single?: boolean;
 }) {
   const { form, patch } = props;
   const [q, setQ] = useState("");
@@ -59,7 +62,8 @@ export function StudentStep(props: {
     api.classList(currentSchoolYear()).then(setClasses).catch(() => setClasses([]));
   }, []);
   useEffect(() => {
-    api.draftGet().then(setDraft).catch(() => undefined);
+    if (!props.single) api.draftGet().then(setDraft).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -83,7 +87,8 @@ export function StudentStep(props: {
   const chosen = new Set(form.students.map((s) => s.id));
 
   function pick(s: Student, advance: boolean) {
-    const students = chosen.has(s.id) ? form.students : [...form.students, s];
+    const students = props.single ? [s] : chosen.has(s.id) ? form.students : [...form.students, s];
+    if (props.single) advance = true;
     patch({ students });
     setQ("");
     setAdding(false);
@@ -120,7 +125,7 @@ export function StudentStep(props: {
   return (
     <StepFrame
       dir={props.dir}
-      title="누구를 상담하나요?"
+      title={props.title ?? "누구를 상담하나요?"}
       next={{ label: "다음", keys: "Enter", disabled: form.students.length === 0, onClick: props.onNext }}
       // 기록이 하나도 없을 때만 왼쪽 아래에 기존 기록 가져오기 입구 (12-19 김지안). 반 목록이 길어도 늘 보인다
       onBack={props.onImportRecords}
@@ -139,7 +144,7 @@ export function StudentStep(props: {
           <button
             type="button"
             className="lnk"
-            onClick={() => props.onRestore(draft.payload, draft.step).catch(() => setDraftError(true))}
+            onClick={() => props.onRestore?.(draft.payload, draft.step).catch(() => setDraftError(true))}
           >
             이어 쓰기
           </button>
@@ -242,7 +247,7 @@ export function StudentStep(props: {
       <p className="helper" hidden={adding}>
         <span><Kbd>↑↓</Kbd> 고르기</span>
         <span><Kbd>Enter</Kbd> 고르고 다음</span>
-        <span><Kbd>Shift+Enter</Kbd> 여러 명 함께</span>
+        {!props.single && <span><Kbd>Shift+Enter</Kbd> 여러 명 함께</span>}
       </p>
     </StepFrame>
   );

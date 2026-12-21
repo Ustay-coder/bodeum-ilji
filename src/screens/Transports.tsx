@@ -33,15 +33,15 @@ const fromLocal = (v: string) => {
 /**
  * UI-13 응급환자 후송 기록 (PRD v0.5 FR-J03, 사이드바 약품 현황 아래).
  * 학생·증상·응급 처치·이송(병원·방법)·결과를 간단히 적는다. 목록은 최근 순, 결과가 비면 "결과 적기".
- * 추가·고치기·지우기는 오른쪽 패널(약품 현황과 같은 모양). 엑셀로 저장한다.
+ * 추가는 상담 기록처럼 단계 화면(TransportFlow, 12-21 김지안). 고치기·결과 적기·지우기는 오른쪽 패널. 엑셀로 저장한다.
  */
-export function Transports(props: { toast: ShowToast; adding: boolean; onAddingDone: () => void }) {
+export function Transports(props: { toast: ShowToast; /** 단계 화면에서 막 저장한 기록 (그 줄이 빛난다) */ landed?: number | null }) {
   const [list, setList] = useState<Transport[] | null>(null);
   const [error, setError] = useState(false);
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Transport | null>(null);
   const [n, setN] = useState(0);
-  const landing = useRef<number | null>(null);
+  const landing = useRef<number | null>(props.landed ?? null);
   const table = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -76,11 +76,8 @@ export function Transports(props: { toast: ShowToast; adding: boolean; onAddingD
       .catch(() => props.toast({ title: "저장하지 못했어요", detail: "다른 곳을 골라 다시 저장해 주세요", ms: 4000 }));
   }
 
-  const panelOpen = props.adding || editing !== null;
-  const closePanel = () => {
-    setEditing(null);
-    if (props.adding) props.onAddingDone();
-  };
+  const panelOpen = editing !== null;
+  const closePanel = () => setEditing(null);
 
   if (error)
     return (

@@ -26,6 +26,7 @@ import { Lookups } from "./screens/Lookups";
 import { ExpiryBanner, MedAddMenu, Medicines } from "./screens/Medicines";
 import { Stats } from "./screens/Stats";
 import { TransportAddButton, Transports } from "./screens/Transports";
+import { TransportFlow } from "./screens/TransportFlow";
 import { MedImport } from "./screens/MedImport";
 import { PrintPreview, type PrintJob } from "./screens/Print";
 import { OpenErrorScreen } from "./screens/OpenErrorScreen";
@@ -58,6 +59,7 @@ type Screen =
   | { kind: "restore"; path: string; first: boolean }
   | { kind: "print"; job: PrintJob }
   | { kind: "medimport" }
+  | { kind: "transportNew" }
   | { kind: Page };
 
 const SHELL = new Set(["logs", "students", "medicines", "transports", "stats", "settings", "trash", "lookups", "approval", "backup", "imports", "history"]);
@@ -93,10 +95,11 @@ function App() {
   const [medSet, setMedSet] = useState<MedSettings | null>(null);
   const [meds, setMeds] = useState<Medicine[]>([]);
   const [medSoon, setMedSoon] = useState(false);
-  const [trAdding, setTrAdding] = useState(false);
+  // 후송 기록 단계 화면에서 막 저장한 기록. 목록을 처음 그릴 때 그 줄을 빛낸다
+  const [trLanded, setTrLanded] = useState<number | null>(null);
   useEffect(() => {
     if (screen.kind !== "medicines") setMedSoon(false);
-    if (screen.kind !== "transports") setTrAdding(false);
+    if (screen.kind !== "transports") setTrLanded(null);
   }, [screen.kind]);
   const [bk, setBk] = useState<BackupStatus | null>(null);
   const [bkDlg, setBkDlg] = useState(false);
@@ -309,7 +312,7 @@ function App() {
           />
         );
       case "transports":
-        return <Transports toast={showToast} adding={trAdding} onAddingDone={() => setTrAdding(false)} />;
+        return <Transports toast={showToast} landed={trLanded} />;
       case "stats":
         return <Stats toast={showToast} />;
       case "trash":
@@ -479,6 +482,16 @@ function App() {
           }}
         />
       )}
+      {screen.kind === "transportNew" && (
+        <TransportFlow
+          onClose={() => go({ kind: "transports" })}
+          onSaved={(t) => {
+            go({ kind: "transports" });
+            setTrLanded(t.id);
+            showToast({ title: "후송 기록을 저장했어요", detail: t.result.trim() ? t.student_name : `${t.student_name} · 결과는 다녀온 뒤 줄을 눌러 적어요`, ms: 4000 });
+          }}
+        />
+      )}
       {screen.kind === "medimport" && (
         <MedImport
           onClose={() => setScreen({ kind: "medicines" })}
@@ -516,7 +529,7 @@ function App() {
           medBadge={near.length}
           action={
             screen.kind === "transports" ? (
-              <TransportAddButton onClick={() => setTrAdding(true)} />
+              <TransportAddButton onClick={() => go({ kind: "transportNew" })} />
             ) : screen.kind === "medicines" ? (
               <span className="addw">
                 <button
