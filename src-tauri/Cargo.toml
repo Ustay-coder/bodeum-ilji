@@ -1,6 +1,6 @@
 [package]
 name = "bodeum-ilji"
-version = "0.1.0"
+version = "0.1.1"
 description = "보듬일지: 보건교사 상담일지 (시제품)"
 authors = ["보듬일지"]
 edition = "2024"
