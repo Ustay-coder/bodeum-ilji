@@ -82,13 +82,7 @@ pub async fn update_check(
         .updater_builder()
         .timeout(Duration::from_secs(15))
         // 설치 프로그램을 띄우고 앱이 끝나기 직전에 DB 연결을 닫아 쓰던 내용을 디스크에 남긴다
-        .on_before_exit(move || {
-            if let Some(db) = handle.try_state::<AppDb>()
-                && let Ok(mut c) = db.conn.lock()
-            {
-                c.take();
-            }
-        })
+        .on_before_exit(move || close_db(&handle))
         .build();
     let found = match built {
         Ok(u) => u.check().await.ok().flatten(),
@@ -131,9 +125,96 @@ pub async fn update_install(
         )
         .await
         .map_err(|_| UpdateError::Failed)?;
+    // Windows: 플러그인의 install()은 설치 프로그램을 띄우자마자 앱을 끝내는데, 앱이 다 닫히기 전에
+    // 설치 프로그램이 앱을 찾으면 "닫을 권한이 부족합니다"로 설치가 취소된다 (12-21 김지안 PC에서 확인).
+    // 그래서 앱이 완전히 끝난 뒤에 설치 프로그램을 띄우는 작은 대기 명령을 먼저 걸어 두고 앱을 닫는다.
+    #[cfg(windows)]
+    if let Ok(()) = windows::launch_after_exit(&update.version, &bytes) {
+        close_db(&app);
+        app.exit(0);
+        return Ok(());
+    }
     update.install(bytes).map_err(|_| UpdateError::Failed)?;
     // Windows가 아니면 여기로 온다 (macOS·Linux는 다시 켜야 함)
     app.restart();
+}
+
+/// 쓰던 내용을 디스크에 남기도록 DB 연결을 닫는다
+fn close_db(app: &AppHandle) {
+    if let Some(db) = app.try_state::<AppDb>()
+        && let Ok(mut c) = db.conn.lock()
+    {
+        c.take();
+    }
+}
+
+/// 설치 프로그램을 앱이 끝난 뒤에 띄우는 PowerShell 명령 (설치 파일 경로, 지금 앱의 프로세스 번호).
+/// 60초 안에 앱이 끝나지 않아도 설치 프로그램은 띄운다 (그때는 설치 프로그램이 닫을지 묻는다).
+/// /P: 진행 막대만 보이는 설치, /UPDATE: 업데이트 설치, /R: 설치 뒤 앱 다시 켜기
+pub fn waiter_script(installer: &str, pid: u32) -> String {
+    let path = installer.replace('\'', "''");
+    format!(
+        "$ErrorActionPreference='SilentlyContinue'; \
+         Wait-Process -Id {pid} -Timeout 60; \
+         Start-Sleep -Milliseconds 800; \
+         Start-Process -FilePath '{path}' -ArgumentList '/P','/UPDATE','/R'"
+    )
+}
+
+/// PowerShell -EncodedCommand 값 (UTF-16LE를 base64로). 한글 경로도 그대로 전한다
+pub fn encode_command(script: &str) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
+        for i in 0..4 {
+            if i <= c.len() {
+                out.push(T[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+#[cfg(windows)]
+mod windows {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    /// 서명을 확인한 설치 파일을 임시 폴더에 두고, 앱이 끝나면 그것을 띄울 대기 명령을 건다
+    pub fn launch_after_exit(version: &str, bytes: &[u8]) -> std::io::Result<()> {
+        let safe: String = version
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '.')
+            .collect();
+        let path = std::env::temp_dir().join(format!("bodeum-ilji_{safe}_x64-setup.exe"));
+        std::fs::write(&path, bytes)?;
+        let script = super::waiter_script(&path.to_string_lossy(), std::process::id());
+        let system = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+        let ps = format!("{system}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+        Command::new(ps)
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-EncodedCommand",
+            ])
+            .arg(super::encode_command(&script))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map(|_| ())
+    }
 }
 
 #[cfg(test)]
@@ -145,6 +226,27 @@ mod tests {
         assert!(!configured(""));
         assert!(!configured("  "));
         assert!(configured("dW50cnVzdGVk"));
+    }
+
+    #[test]
+    fn waiter_script_quotes_path_and_waits_for_pid() {
+        let s = waiter_script(
+            r"C:\Users\김 O'Neil\AppData\Local\Temp\bodeum-ilji_0.1.2_x64-setup.exe",
+            4321,
+        );
+        assert!(s.contains("Wait-Process -Id 4321 -Timeout 60"));
+        assert!(s.contains(
+            r"-FilePath 'C:\Users\김 O''Neil\AppData\Local\Temp\bodeum-ilji_0.1.2_x64-setup.exe'"
+        ));
+        assert!(s.contains("'/P','/UPDATE','/R'"));
+    }
+
+    #[test]
+    fn encoded_command_is_utf16le_base64() {
+        // PowerShell이 받는 값: "a" = 61 00, "가" = 00 AC
+        assert_eq!(encode_command("a"), "YQA=");
+        assert_eq!(encode_command("가"), "AKw=");
+        assert_eq!(encode_command("abc"), "YQBiAGMA");
     }
 
     #[test]
