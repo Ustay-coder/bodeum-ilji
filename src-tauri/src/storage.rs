@@ -87,7 +87,7 @@ fn wal(db: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(s)
 }
 
-fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), OpenError> {
+pub(crate) fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), OpenError> {
     let mut f = fs::File::create(path).map_err(|_| OpenError::Storage)?;
     f.write_all(bytes).map_err(|_| OpenError::Storage)?;
     f.sync_all().map_err(|_| OpenError::Storage)
