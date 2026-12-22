@@ -161,6 +161,14 @@ fn q(path: &Path) -> AppResult<String> {
     Ok(format!("'{}'", s.replace('\'', "''")))
 }
 
+/// ATTACH로 새 DB를 쓸 자리에 빈 파일을 만든다. 이미 있던 기록을 연 연결(앱을 다시 켠 뒤)은 새로 만들기를 끈 채
+/// 열려 있고 ATTACH도 그 설정을 따르므로, 파일이 없으면 열지 못한다.
+fn touch(path: &Path) -> AppResult<()> {
+    fs::File::create(path)
+        .map(|_| ())
+        .map_err(|_| AppError::FileUnwritable)
+}
+
 /// 지금 DB를 백업 파일로 내보낸다. 임시 파일에 다 쓴 뒤 제 이름으로 바꾼다.
 pub fn write(conn: &Connection, path: &Path, place: &str, now: i64) -> AppResult<BackupInfo> {
     let file_name = path
@@ -182,6 +190,7 @@ pub fn write(conn: &Connection, path: &Path, place: &str, now: i64) -> AppResult
     let json = serde_json::to_string(&info).map_err(|_| AppError::Storage)?;
 
     let result = (|| -> AppResult<()> {
+        touch(&tmp)?;
         conn.execute_batch(&format!(
             "ATTACH DATABASE {} AS bk KEY \"{BACKUP_KEY}\";",
             q(&tmp)?
@@ -293,6 +302,7 @@ pub fn restore(
         ] {
             let _ = fs::remove_file(f);
         }
+        touch(&fresh)?;
         // KEY를 안 쓰면 붙인 DB는 지금 DB와 같은 키를 쓴다 (SQLCipher)
         conn.execute_batch(&format!(
             "ATTACH DATABASE {} AS src KEY \"{BACKUP_KEY}\"; ATTACH DATABASE {} AS nw;",
@@ -727,6 +737,34 @@ mod tests {
         let (r, c) = restore(conn, &junk, d.path(), &FakeWrap, 1, "s");
         assert!(r.is_err());
         assert_eq!(counts(&c.unwrap(), "main").unwrap().1, 1);
+    }
+
+    /// v0.1.4까지: 앱을 다시 켜면 백업과 복원이 늘 실패했다 (기록을 처음 만든 실행에서만 됐음)
+    #[test]
+    fn backup_and_restore_work_after_the_app_is_reopened() {
+        let d = tempfile::tempdir().unwrap();
+        let usb = tempfile::tempdir().unwrap();
+        let conn = storage::open_or_create(d.path(), &FakeWrap).unwrap();
+        add(&conn, "가상학생하나");
+        drop(conn);
+
+        let conn = storage::open_or_create(d.path(), &FakeWrap).unwrap();
+        let bk = file_path(usb.path(), "2026-12-22");
+        write(&conn, &bk, "USB", 1000).unwrap();
+        assert_eq!(inspect(&bk).unwrap().students, 1);
+
+        conn.execute("DELETE FROM student", []).unwrap();
+        let (r, conn) = restore(conn, &bk, d.path(), &FakeWrap, 2000, "s1");
+        r.unwrap();
+        let conn = conn.unwrap();
+        assert_eq!(counts(&conn, "main").unwrap().1, 1);
+        // 복원한 기록으로도 다시 백업된다
+        write(&conn, &file_path(usb.path(), "2026-12-22"), "USB", 3000).unwrap();
+        drop(conn);
+
+        fs::remove_file(storage::paths(d.path()).key).unwrap();
+        let (_, conn) = restore_unopened(&bk, d.path(), &FakeWrap, "s2").unwrap();
+        write(&conn, &file_path(usb.path(), "2026-12-22"), "USB", 4000).unwrap();
     }
 
     fn backup_with_one_student(usb: &Path) -> PathBuf {
