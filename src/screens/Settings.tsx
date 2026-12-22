@@ -15,6 +15,7 @@ export function Settings(props: {
   onLookups: (tab: LookupKind) => void;
   onApproval: () => void;
   onBackup: () => void;
+  onHelp: () => void;
   onImportRecords: (hasBatches: boolean) => void;
   backupLine: string;
   toast: ShowToast;
@@ -171,6 +172,12 @@ export function Settings(props: {
           {row("기존 기록 가져오기", "전에 쓰던 엑셀 상담 기록을 옮겨 와요", batches ? `${batches}번 가져옴` : "", () => props.onImportRecords(!!batches))}
           {row("휴지통", "지운 기록을 30일 동안 보관해요", trash === null ? "" : trash === 0 ? "비어 있음" : `${trash}건`, props.onTrash)}
         </div>
+      </section>
+      <section className="setgroup" aria-labelledby="sg5">
+        <h2 id="sg5" className="sg">
+          도움
+        </h2>
+        <div className="day2">{row("도움말과 문의", "자주 묻는 질문과 연락처", "", props.onHelp)}</div>
       </section>
     </>
   );

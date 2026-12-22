@@ -429,7 +429,7 @@ pub fn drug_info_open(db: State<'_, AppDb>, name: String) -> AppResult<()> {
     open_in_browser(&url)
 }
 
-fn open_in_browser(url: &str) -> AppResult<()> {
+pub(crate) fn open_in_browser(url: &str) -> AppResult<()> {
     #[cfg(windows)]
     let mut cmd = {
         use std::os::windows::process::CommandExt;
@@ -634,7 +634,18 @@ pub fn restore_apply(
     }
     let dir = data_dir(&app)?;
     let mut guard = db.conn.lock().map_err(|_| AppError::Storage)?;
-    let conn = guard.take().ok_or(AppError::NotReady)?;
+    let mut open_error = db.open_error.lock().map_err(|_| AppError::Storage)?;
+    let Some(conn) = guard.take() else {
+        // 켤 때 기록이 열리지 않은 상태. 백업으로 되살릴 수 있는 이유일 때만 한다
+        if !open_error.is_some_and(|e| e.restorable()) {
+            return Err(AppError::NotReady);
+        }
+        let (info, conn) =
+            backup::restore_unopened(&PathBuf::from(path), &dir, &crate::secure::Dpapi, &stamp)?;
+        *guard = Some(conn);
+        *open_error = None;
+        return Ok(info);
+    };
     let (result, reopened) = backup::restore(
         conn,
         &PathBuf::from(path),
@@ -643,9 +654,12 @@ pub fn restore_apply(
         students::now_ms(),
         &stamp,
     );
-    *guard = reopened.ok();
-    if guard.is_none() {
-        return Err(AppError::NotReady);
+    match reopened {
+        Ok(c) => *guard = Some(c),
+        Err(e) => {
+            *open_error = Some(e);
+            return Err(AppError::NotReady);
+        }
     }
     result
 }

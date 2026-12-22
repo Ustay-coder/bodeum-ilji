@@ -30,3 +30,14 @@ pub enum OpenError {
     #[error("지원하지 않는 운영체제")]
     Unsupported,
 }
+
+impl OpenError {
+    /// 백업 파일로 되살려 볼 수 있는 상태인지. 새 버전 기록(업데이트하면 열림)과 저장 공간 문제(기록은 멀쩡할 수 있음)는
+    /// 복원으로 풀 일이 아니라서 뺀다.
+    pub fn restorable(self) -> bool {
+        matches!(
+            self,
+            Self::DbOtherAccount | Self::KeyMissing | Self::DbMissing | Self::DbUnreadable
+        )
+    }
+}

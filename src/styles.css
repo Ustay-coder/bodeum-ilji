@@ -1490,3 +1490,18 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .finder.icon .fq svg { flex: none; width: 16px; height: 16px; }
 .finder.icon:not(.wide) .fq { gap: 0; justify-content: center; padding: 0; }
 .finder.icon:not(.wide) .fq input { flex: 0 0 0; }
+
+/* 도움말과 문의, 기록이 안 열릴 때 (유료화 계획 1단계) */
+.support { display: flex; flex-direction: column; gap: 10px; }
+.support p { margin: 0; }
+.support .mail { user-select: text; }
+.support .lnk { flex: none; white-space: nowrap; }
+.support .lnk + .lnk { margin-left: 8px; }
+.faq + .faq { border-top: 1px solid var(--line-soft); }
+.faq summary { padding: 16px 24px; font-size: 16px; cursor: pointer; }
+.faq summary:hover { background: #fbfaff; }
+.faq p { margin: 0; padding: 0 24px 18px; font-size: 15px; line-height: 24px; color: var(--muted); }
+.openerr { box-sizing: border-box; min-height: 100vh; max-width: 688px; margin: 0 auto; padding: 48px 24px; display: flex; flex-direction: column; justify-content: center; gap: 28px; }
+.openerr-restore { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 24px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
+.openerr-restore h2 { margin: 0; font-size: 18px; line-height: 26px; }
+.openerr-restore p { margin: 0 0 10px; font-size: 15px; line-height: 24px; color: var(--muted); }

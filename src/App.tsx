@@ -17,7 +17,7 @@ import { Kbd } from "./components/Brand";
 import { Shell, type Page } from "./components/Shell";
 import type { ToastMsg } from "./components/Ui";
 import { UpdateDialog } from "./components/UpdateDialog";
-import { BackupBanner, BackupDialog, BackupSettings, Restore, backupLine, infoLine, pickBackupFile } from "./screens/Backup";
+import { BackupBanner, BackupDialog, BackupSettings, Restore, backupLine, infoLine, pickBackupFile, type RestoreMode } from "./screens/Backup";
 import { History } from "./screens/History";
 import { ImportBatches, RecImport } from "./screens/RecImport";
 import { Import } from "./screens/Import";
@@ -33,6 +33,7 @@ import { OpenErrorScreen } from "./screens/OpenErrorScreen";
 import { RecordFlow, STEP_LABELS } from "./screens/record/Record";
 import { RecordEdit } from "./screens/record/RecordEdit";
 import { ApprovalSettings, Settings } from "./screens/Settings";
+import { Help } from "./screens/Support";
 import { Students } from "./screens/Students";
 import { Trash } from "./screens/Trash";
 import { Start } from "./screens/onboarding/Start";
@@ -56,13 +57,14 @@ type Screen =
   | { kind: "backup" }
   | { kind: "imports" }
   | { kind: "recimport"; back: "settings" | "imports" | "record" | "logs" }
-  | { kind: "restore"; path: string; first: boolean }
+  | { kind: "help" }
+  | { kind: "restore"; path: string; mode: RestoreMode }
   | { kind: "print"; job: PrintJob }
   | { kind: "medimport" }
   | { kind: "transportNew" }
   | { kind: Page };
 
-const SHELL = new Set(["logs", "students", "medicines", "transports", "stats", "settings", "trash", "lookups", "approval", "backup", "imports", "history"]);
+const SHELL = new Set(["logs", "students", "medicines", "transports", "stats", "settings", "trash", "lookups", "approval", "backup", "imports", "help", "history"]);
 
 function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -232,7 +234,18 @@ function App() {
     );
   }
   if (!status || screen.kind === "loading") return null;
-  if (status.open_error) return <OpenErrorScreen error={status.open_error} version={status.version} />;
+  // 기록이 안 열리면 복원 말고는 다른 화면으로 가지 않는다. 새 버전 기록은 업데이트로 풀리므로 업데이트 창은 띄운다
+  if (status.open_error && screen.kind !== "restore")
+    return (
+      <>
+        <OpenErrorScreen
+          error={status.open_error}
+          version={status.version}
+          onRestore={(path) => setScreen({ kind: "restore", path, mode: "broken" })}
+        />
+        {upd && <UpdateDialog info={upd} onClose={() => setUpd(null)} />}
+      </>
+    );
 
   const toHistory = (studentId: number, from: "logs" | "students") => {
     setHistOpen(null);
@@ -240,7 +253,7 @@ function App() {
   };
   const edit = (id: number, back: Back) => go({ kind: "edit", id, back });
   const page: Page =
-    screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval" || screen.kind === "backup" || screen.kind === "imports"
+    screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval" || screen.kind === "backup" || screen.kind === "imports" || screen.kind === "help"
       ? "settings"
       : screen.kind === "history"
         ? screen.from
@@ -321,6 +334,8 @@ function App() {
         return <Lookups tab={screen.tab} onTab={(tab) => setScreen({ kind: "lookups", tab })} toast={showToast} />;
       case "approval":
         return <ApprovalSettings toast={showToast} onDone={() => go({ kind: "settings" })} />;
+      case "help":
+        return <Help version={status.version} />;
       case "imports":
         return <ImportBatches toast={showToast} onChanged={refreshStatus} onImport={() => go({ kind: "recimport", back: "imports" })} />;
       case "backup":
@@ -328,7 +343,7 @@ function App() {
           <BackupSettings
             status={bk}
             onBackup={() => setBkDlg(true)}
-            onRestore={(path) => go({ kind: "restore", path, first: false })}
+            onRestore={(path) => go({ kind: "restore", path, mode: "replace" })}
             onChanged={loadBackup}
             toast={showToast}
           />
@@ -343,6 +358,7 @@ function App() {
             onLookups={(tab) => go({ kind: "lookups", tab })}
             onApproval={() => go({ kind: "approval" })}
             onBackup={() => go({ kind: "backup" })}
+            onHelp={() => go({ kind: "help" })}
             onImportRecords={(has) => go(has ? { kind: "imports" } : { kind: "recimport", back: "settings" })}
             onMedChanged={setMedSet}
             backupLine={backupLine(bk)}
@@ -359,16 +375,18 @@ function App() {
           onStart={() => setScreen({ kind: "import", first: true })}
           onRestore={async () => {
             const path = await pickBackupFile();
-            if (path) setScreen({ kind: "restore", path, first: true });
+            if (path) setScreen({ kind: "restore", path, mode: "first" });
           }}
         />
       )}
       {screen.kind === "restore" && (
         <Restore
           path={screen.path}
-          first={screen.first}
-          onBack={() => setScreen(screen.first ? { kind: "start" } : { kind: "backup" })}
+          mode={screen.mode}
+          onBack={() => setScreen(screen.mode === "replace" ? { kind: "backup" } : { kind: "start" })}
           onRestored={(b) => {
+            // 기록이 안 열려서 온 경우, 상태를 다시 읽기 전에 오류 화면이 비치지 않게 먼저 비운다
+            setStatus((s) => (s ? { ...s, open_error: null, storage_ready: true } : s));
             api
               .appStatus()
               .then((s) => setStatus(s))
@@ -598,7 +616,7 @@ function App() {
           back={
             screen.kind === "history"
               ? { label: screen.from === "students" ? "학생 명부" : "일지 목록", onClick: () => go({ kind: screen.from }) }
-              : screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval" || screen.kind === "backup" || screen.kind === "imports"
+              : screen.kind === "trash" || screen.kind === "lookups" || screen.kind === "approval" || screen.kind === "backup" || screen.kind === "imports" || screen.kind === "help"
                 ? { label: "설정", onClick: () => go({ kind: "settings" }) }
                 : undefined
           }

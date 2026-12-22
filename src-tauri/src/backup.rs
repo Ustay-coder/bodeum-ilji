@@ -15,9 +15,10 @@ use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 
 use crate::app_error::{AppError, AppResult};
+use crate::db::open_encrypted;
 use crate::error::OpenError;
 use crate::schema::{LATEST_VERSION, user_version};
-use crate::secure::KeyWrap;
+use crate::secure::{KeyWrap, generate_key};
 use crate::settings;
 use crate::storage;
 
@@ -344,6 +345,96 @@ pub fn restore(
     }
 }
 
+/// 기록이 열리지 않을 때(열쇠·기록 파일이 없거나 망가짐) 백업 파일로 되살린다.
+/// 지금 기록을 열 수 없어 "복원 전" 백업은 만들지 못한다. 대신 원래 파일을 지우지 않고 이름만 바꿔 남긴다.
+/// 새 기록과 새 열쇠를 다 만든 뒤에 바꿔 끼우고, 중간에 실패하면 원래 이름으로 되돌린다.
+pub fn restore_unopened(
+    backup: &Path,
+    dir: &Path,
+    wrap: &dyn KeyWrap,
+    stamp: &str,
+) -> AppResult<(BackupInfo, Connection)> {
+    let info = inspect(backup)?;
+    fs::create_dir_all(dir).map_err(|_| AppError::FileUnwritable)?;
+    let p = storage::paths(dir);
+    let fresh = storage::Paths {
+        db: dir.join("counseling.restore.db"),
+        key: dir.join("db.restore.key"),
+    };
+    let clear_fresh = || {
+        for f in [
+            fresh.db.clone(),
+            with_suffix(&fresh.db, "-wal"),
+            with_suffix(&fresh.db, "-shm"),
+            fresh.key.clone(),
+        ] {
+            let _ = fs::remove_file(f);
+        }
+    };
+    clear_fresh();
+
+    // 1) 새 열쇠로 새 DB를 만들어 백업 내용을 옮긴다. 여기까지 원래 파일은 건드리지 않는다
+    let prepared = (|| -> AppResult<()> {
+        let key = generate_key().map_err(|_| AppError::Storage)?;
+        let blob = wrap.wrap(&key[..]).map_err(|_| AppError::Storage)?;
+        storage::write_synced(&fresh.key, &blob).map_err(|_| AppError::FileUnwritable)?;
+        let conn = open_encrypted(&fresh.db, &key, true).map_err(|_| AppError::FileUnwritable)?;
+        conn.execute_batch(&format!(
+            "ATTACH DATABASE {} AS src KEY \"{BACKUP_KEY}\";",
+            q(backup)?
+        ))?;
+        conn.query_row("SELECT sqlcipher_export('main', 'src')", [], |_| Ok(()))?;
+        let v: i64 = conn.query_row("PRAGMA src.user_version", [], |r| r.get(0))?;
+        conn.execute_batch(&format!(
+            "PRAGMA main.user_version = {v}; DETACH DATABASE src;"
+        ))?;
+        conn.close().map_err(|_| AppError::Storage)
+    })();
+    if let Err(e) = prepared {
+        clear_fresh();
+        return Err(map_save(e));
+    }
+
+    // 2) 원래 파일(-wal에도 기록이 남아 있을 수 있다)은 이름을 바꿔 남기고 새 파일을 제자리에 둔다
+    let kept = dir.join(format!("counseling.unopened-{stamp}.db"));
+    let moves = [
+        (p.db.clone(), kept.clone()),
+        (with_suffix(&p.db, "-wal"), with_suffix(&kept, "-wal")),
+        (with_suffix(&p.db, "-shm"), with_suffix(&kept, "-shm")),
+        (p.key.clone(), dir.join(format!("db.unopened-{stamp}.key"))),
+        (fresh.db.clone(), p.db.clone()),
+        (fresh.key.clone(), p.key.clone()),
+    ];
+    let mut done: Vec<&(PathBuf, PathBuf)> = Vec::new();
+    let undo = |done: &[&(PathBuf, PathBuf)]| {
+        for (from, to) in done.iter().rev() {
+            let _ = fs::rename(to, from);
+        }
+        clear_fresh();
+    };
+    for m in &moves {
+        if !m.0.exists() {
+            continue;
+        }
+        // Windows의 rename은 있는 파일을 덮어쓰므로 먼저 본다
+        if m.1.exists() || fs::rename(&m.0, &m.1).is_err() {
+            undo(&done);
+            return Err(AppError::FileUnwritable);
+        }
+        done.push(m);
+    }
+    match storage::open_or_create(dir, wrap) {
+        Ok(c) => Ok((info, c)),
+        Err(_) => {
+            for s in ["-wal", "-shm"] {
+                let _ = fs::remove_file(with_suffix(&p.db, s));
+            }
+            undo(&done);
+            Err(AppError::FileUnreadable)
+        }
+    }
+}
+
 fn map_save(e: AppError) -> AppError {
     match e {
         AppError::Storage => AppError::FileUnwritable,
@@ -636,6 +727,85 @@ mod tests {
         let (r, c) = restore(conn, &junk, d.path(), &FakeWrap, 1, "s");
         assert!(r.is_err());
         assert_eq!(counts(&c.unwrap(), "main").unwrap().1, 1);
+    }
+
+    fn backup_with_one_student(usb: &Path) -> PathBuf {
+        let pc = tempfile::tempdir().unwrap();
+        let conn = storage::open_or_create(pc.path(), &FakeWrap).unwrap();
+        add(&conn, "가상학생하나");
+        let path = file_path(usb, "2026-12-18");
+        write(&conn, &path, "USB", 1000).unwrap();
+        path
+    }
+
+    #[test]
+    fn unopened_records_are_restored_and_the_original_files_stay() {
+        let usb = tempfile::tempdir().unwrap();
+        let bk = backup_with_one_student(usb.path());
+        for case in [
+            OpenError::KeyMissing,
+            OpenError::DbMissing,
+            OpenError::DbUnreadable,
+        ] {
+            let d = tempfile::tempdir().unwrap();
+            drop(storage::open_or_create(d.path(), &FakeWrap).unwrap());
+            let p = storage::paths(d.path());
+            match case {
+                OpenError::KeyMissing => fs::remove_file(&p.key).unwrap(),
+                OpenError::DbMissing => fs::remove_file(&p.db).unwrap(),
+                _ => {
+                    fs::write(&p.db, vec![7u8; 8192]).unwrap();
+                    fs::write(with_suffix(&p.db, "-wal"), b"left").unwrap();
+                }
+            }
+            let before = (fs::read(&p.db).ok(), fs::read(&p.key).ok());
+            assert_eq!(
+                storage::open_or_create(d.path(), &FakeWrap).unwrap_err(),
+                case
+            );
+
+            let (info, c) = restore_unopened(&bk, d.path(), &FakeWrap, "20261222-0101").unwrap();
+            assert_eq!(info.students, 1);
+            assert_eq!(counts(&c, "main").unwrap().1, 1);
+            drop(c);
+            let c = storage::open_or_create(d.path(), &FakeWrap).unwrap();
+            assert_eq!(counts(&c, "main").unwrap().1, 1);
+
+            let kept = (
+                fs::read(d.path().join("counseling.unopened-20261222-0101.db")).ok(),
+                fs::read(d.path().join("db.unopened-20261222-0101.key")).ok(),
+            );
+            assert_eq!(kept, before);
+            assert!(!d.path().join("counseling.restore.db").exists());
+            assert!(!d.path().join("db.restore.key").exists());
+        }
+    }
+
+    #[test]
+    fn a_failed_restore_of_unopened_records_leaves_every_file_as_it_was() {
+        let usb = tempfile::tempdir().unwrap();
+        let bk = backup_with_one_student(usb.path());
+        let d = tempfile::tempdir().unwrap();
+        drop(storage::open_or_create(d.path(), &FakeWrap).unwrap());
+        let p = storage::paths(d.path());
+        fs::write(&p.db, b"broken").unwrap();
+        let key = fs::read(&p.key).unwrap();
+
+        let junk = usb.path().join("x.bdm");
+        fs::write(&junk, b"not a backup").unwrap();
+        assert!(restore_unopened(&junk, d.path(), &FakeWrap, "s").is_err());
+        // 열쇠를 남길 이름이 이미 있으면(기록 파일을 옮긴 뒤) 멈추고 되돌린다
+        fs::write(d.path().join("db.unopened-s.key"), b"old").unwrap();
+        assert!(restore_unopened(&bk, d.path(), &FakeWrap, "s").is_err());
+
+        assert_eq!(fs::read(&p.db).unwrap(), b"broken");
+        assert_eq!(fs::read(&p.key).unwrap(), key);
+        assert_eq!(
+            fs::read(d.path().join("db.unopened-s.key")).unwrap(),
+            b"old"
+        );
+        assert!(!d.path().join("counseling.unopened-s.db").exists());
+        assert!(!d.path().join("counseling.restore.db").exists());
     }
 
     #[test]

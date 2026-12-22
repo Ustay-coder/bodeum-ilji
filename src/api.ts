@@ -10,6 +10,9 @@ export type OpenError =
   | "STORAGE"
   | "UNSUPPORTED";
 
+/** 문의 연락처. kakao는 채널 주소가 정해졌는지 */
+export type SupportInfo = { email: string; kakao: boolean };
+
 export type AppStatus = {
   version: string;
   initialized: boolean;
@@ -265,6 +268,9 @@ export const api = {
   backupRun: (dir: string, place: string, date: string) => invoke<BackupInfo>("backup_run", { dir, place, date }),
   backupEverySet: (days: number) => invoke<void>("backup_every_set", { days }),
   backupSnooze: () => invoke<void>("backup_snooze"),
+  supportInfo: () => invoke<SupportInfo>("support_info"),
+  /** PC의 메일 앱이나 브라우저를 연다 */
+  supportOpen: (to: "email" | "kakao") => invoke<void>("support_open", { to }),
   restoreInspect: (path: string) => invoke<BackupInfo>("restore_inspect", { path }),
   restoreApply: (path: string, stamp: string) => invoke<BackupInfo>("restore_apply", { path, stamp }),
   recImportOpen: (path: string) => invoke<SheetOpened<RecField>>("rec_import_open", { path }),

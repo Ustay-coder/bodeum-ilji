@@ -130,7 +130,7 @@ pub fn drug_url(site: &str, name: &str) -> AppResult<String> {
 }
 
 /// 주소에 넣을 글자: 영문·숫자·-_.~ 밖은 %XX (UTF-8 또는 EUC-KR 바이트 그대로)
-fn percent(s: &[u8]) -> String {
+pub(crate) fn percent(s: &[u8]) -> String {
     let mut out = String::new();
     for &b in s {
         if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {

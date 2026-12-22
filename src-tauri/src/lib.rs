@@ -31,6 +31,7 @@ pub mod settings;
 pub mod stats;
 pub mod storage;
 pub mod students;
+pub mod support;
 pub mod transports;
 #[cfg(desktop)]
 pub mod update;
@@ -46,7 +47,8 @@ use crate::error::OpenError;
 /// 앱이 하나만 쓰는 DB 연결 (T5). 열지 못했으면 이유를 함께 둔다.
 pub struct AppDb {
     pub conn: Mutex<Option<Connection>>,
-    pub open_error: Option<OpenError>,
+    /// 백업으로 되살리면 비운다
+    pub open_error: Mutex<Option<OpenError>>,
 }
 
 /// 화면이 앱 상태를 확인할 때 받는 값 (Tech Spec G `app_status`).
@@ -88,7 +90,7 @@ pub fn status_of(db: &AppDb) -> AppStatus {
         has_records,
         school_name,
         storage_ready: conn.is_some(),
-        open_error: db.open_error,
+        open_error: db.open_error.lock().ok().and_then(|e| *e),
     }
 }
 
@@ -109,12 +111,12 @@ fn open_app_db(app: &tauri::AppHandle) -> AppDb {
             let _ = logbook::purge_trash(&conn, students::now_ms());
             AppDb {
                 conn: Mutex::new(Some(conn)),
-                open_error: None,
+                open_error: Mutex::new(None),
             }
         }
         Err(e) => AppDb {
             conn: Mutex::new(None),
-            open_error: Some(e),
+            open_error: Mutex::new(Some(e)),
         },
     }
 }
@@ -245,6 +247,8 @@ pub fn run() {
             commands::rec_import_cancel,
             commands::import_batches,
             commands::import_undo,
+            support::support_info,
+            support::support_open,
             #[cfg(desktop)]
             update::update_check,
             #[cfg(desktop)]
@@ -262,7 +266,7 @@ mod tests {
     fn status_reports_version_and_open_error_code() {
         let db = AppDb {
             conn: Mutex::new(None),
-            open_error: Some(OpenError::DbOtherAccount),
+            open_error: Mutex::new(Some(OpenError::DbOtherAccount)),
         };
         let s = status_of(&db);
         assert_eq!(s.version, env!("CARGO_PKG_VERSION"));

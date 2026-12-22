@@ -294,11 +294,13 @@ export async function pickBackupFile(): Promise<string | null> {
   return typeof path === "string" ? path : null;
 }
 
+export type RestoreMode = "first" | "replace" | "broken";
+
 /** 백업 파일로 되살리기 (처음 화면 또는 설정 › 자료 백업 › 복원). 사이드바 없는 한 화면 */
 export function Restore(props: {
   path: string;
-  /** 처음 실행이면 지금 기록이 없다 */
-  first: boolean;
+  /** first: 처음 실행이라 지금 기록이 없음. broken: 지금 기록이 열리지 않음 */
+  mode: RestoreMode;
   onBack: () => void;
   onRestored: (b: BackupInfo) => void;
 }) {
@@ -329,7 +331,7 @@ export function Restore(props: {
       .catch(() => {
         busyRef.current = false;
         setBusy(false);
-        setErr("복원하지 못했어요. 지금 기록은 그대로예요. 다시 해 주세요.");
+        setErr(`복원하지 못했어요. ${props.mode === "broken" ? "원래 있던 파일" : "지금 기록"}은 그대로예요. 다시 해 주세요.`);
       });
   };
   useEffect(() => {
@@ -357,7 +359,13 @@ export function Restore(props: {
       <StepFrame
         dir="fwd"
         title="백업 파일로 되살려요"
-        lead={props.first ? "전에 쓰던 PC에서 만든 백업 파일만 있으면 돼요." : "지금 기록이 백업할 때 기록으로 바뀌어요."}
+        lead={
+          props.mode === "first"
+            ? "전에 쓰던 PC에서 만든 백업 파일만 있으면 돼요."
+            : props.mode === "broken"
+              ? "백업한 뒤에 쓴 기록은 돌아오지 않아요."
+              : "지금 기록이 백업할 때 기록으로 바뀌어요."
+        }
         onBack={busy ? undefined : props.onBack}
         next={{ label: busy ? "복원하는 중…" : "복원하기", keys: "Enter", disabled: !info || busy, onClick: apply }}
       >
@@ -391,9 +399,11 @@ export function Restore(props: {
           </p>
         )}
         <p className="helper">
-          {props.first
+          {props.mode === "first"
             ? "복원하면 상담 기록·학생 명부·약품 현황·설정이 백업한 때 그대로 돌아와요."
-            : "지금 기록은 지우지 않고 이 PC 데이터 폴더에 ‘복원 전’ 백업으로 남겨 둬요."}
+            : props.mode === "broken"
+              ? "열리지 않는 원래 파일은 지우지 않고 이 PC 데이터 폴더에 이름만 바꿔 남겨 둬요."
+              : "지금 기록은 지우지 않고 이 PC 데이터 폴더에 ‘복원 전’ 백업으로 남겨 둬요."}
         </p>
       </StepFrame>
     </div>
