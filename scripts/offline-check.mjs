@@ -91,9 +91,12 @@ const check = (name, problems) => (problems.length ? fails.push(`${name}\n  - ${
   const bannedCode = [/\breqwest::/, /\bTcpStream\b/, /\bUdpSocket\b/, /\bTcpListener\b/, /std::net::/, /https?:\/\//];
   // 예외 (PRD v0.5 FR-J02-1): 약품 정보 사이트 검색 주소. 앱이 연결하지 않고, 사용자가 돋보기를 누르면 PC의 기본 브라우저가 연다
   const DRUG_SITES = ["https://www.druginfo.co.kr/", "https://www.health.kr/", "https://nedrug.mfds.go.kr/"];
+  // 예외 (문의 창구): 카카오톡 채널. 위와 같이 사용자가 누르면 기본 브라우저가 연다
+  const KAKAO_CHANNEL = '"https://pf.kakao.com/_xlqxkDX"';
   for (const f of walk("src-tauri/src", [".rs"])) {
     let text = read(f);
     if (/(^|[\\/])settings\.rs$/.test(f)) for (const u of DRUG_SITES) text = text.split(u).join("");
+    if (/(^|[\\/])support\.rs$/.test(f)) text = text.split(KAKAO_CHANNEL).join("");
     for (const re of bannedCode) if (re.test(text)) problems.push(`${f}: ${re}`);
     // 업데이트 기능은 update.rs와 플러그인 등록(lib.rs)에서만 쓴다
     if (/tauri_plugin_updater/.test(text) && !/(^|[\\/])(update|lib)\.rs$/.test(f)) problems.push(`${f}: 업데이트 플러그인 사용`);

@@ -13,8 +13,8 @@ use crate::error::OpenError;
 use crate::settings::percent;
 
 const EMAIL: &str = "developerolim@gmail.com";
-/// 카카오톡 채널 주소. 채널을 만들면 넣고 offline-check.mjs에 그 주소만 예외로 더한다. 없으면 화면에 나오지 않는다
-const KAKAO: Option<&str> = None;
+/// 카카오톡 채널 주소. 바꾸면 offline-check.mjs의 예외도 함께 고친다. None이면 화면에 나오지 않는다
+const KAKAO: Option<&str> = Some("https://pf.kakao.com/_xlqxkDX");
 
 #[derive(Debug, Serialize)]
 pub struct SupportInfo {
