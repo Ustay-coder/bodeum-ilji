@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type ImportBatch, type RecField, type RecPlan, type SheetOpened } from "../api";
-import { Wordmark } from "../components/Brand";
+import { useLeave } from "../components/leave";
 import { Steps } from "../components/Steps";
 import { ConfirmDialog, EmptyCard, type ShowToast } from "../components/Ui";
 import { md } from "../time";
@@ -46,6 +46,10 @@ export function RecImport(props: { onClose: () => void; onDone: (r: { records: n
     setDir(to >= step ? "fwd" : "bwd");
     setStep(to);
   };
+  useLeave({
+    ask: () => (step > 0 ? { title: "기록 가져오기를 그만할까요?", sub: "아직 가져오지 않아서, 나가면 파일을 다시 올려야 해요." } : null),
+    out: () => api.recImportCancel().catch(() => undefined),
+  });
   async function close() {
     await api.recImportCancel().catch(() => undefined);
     props.onClose();
@@ -62,7 +66,7 @@ export function RecImport(props: { onClose: () => void; onDone: (r: { records: n
   return (
     <div className="rec">
       <header className="rec-top">
-        <Wordmark />
+        <span />
         <Steps label="기존 기록 가져오기 단계" labels={["파일", "열 확인", "가져오기"]} current={step} width={300} onGo={(i) => go(i)} />
         <div className="right">
           <button type="button" onClick={close}>

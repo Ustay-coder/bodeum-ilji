@@ -17,6 +17,9 @@ export function Steps(props: { labels: string[]; current: number; label: string;
               {state === "done" && props.onGo ? (
                 <button key="done" type="button" className="dot2" onClick={() => props.onGo?.(i)} aria-label={`${i + 1}단계 ${name}로 돌아가기`}>
                   {CHECK}
+                  <span className="tip" aria-hidden="true">
+                    {name} 단계로 돌아가기
+                  </span>
                 </button>
               ) : state === "cur" ? (
                 <span key="cur" className="dot2">

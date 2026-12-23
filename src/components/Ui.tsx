@@ -126,6 +126,52 @@ export function ConfirmDialog(props: {
   );
 }
 
+/** 둘 중 하나를 고르는 확인 창 (쓰던 상담 이어 쓰기, 단계 화면에서 나가기). 초점은 내용을 지키는 쪽, Esc는 onDismiss */
+export function AskDialog(props: {
+  title: string;
+  sub: ReactNode;
+  children?: ReactNode;
+  keep: { label: string; onClick: () => void };
+  drop: { label: string; onClick: () => void };
+  busy?: boolean;
+  error?: string | null;
+  onDismiss: () => void;
+}) {
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => keep.current?.focus(), []);
+  useEsc(props.onDismiss);
+  return createPortal(
+    <>
+      <div className="shade top" aria-hidden="true" onClick={props.onDismiss} />
+      <div
+        className="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="ask-t"
+        aria-describedby="ask-s"
+        // 뒤에 있는 단계 화면이 Enter·숫자 키를 듣지 않게
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") e.stopPropagation();
+        }}
+      >
+        <div id="ask-t" className="dlg-title">{props.title}</div>
+        <div id="ask-s" className="dlg-sub">{props.sub}</div>
+        {props.children}
+        {props.error && <p className="err2" role="alert">{props.error}</p>}
+        <div className="dlg-btns">
+          <button type="button" className="b2 sm dangertext" disabled={props.busy} onClick={props.drop.onClick}>
+            {props.drop.label}
+          </button>
+          <button ref={keep} type="button" className="b1 sm" disabled={props.busy} onClick={props.keep.onClick}>
+            {props.keep.label}
+          </button>
+        </div>
+      </div>
+    </>,
+    document.body,
+  );
+}
+
 /** 가운데 입력 창 (한 명 추가) */
 export function Modal(props: { title: ReactNode; onClose: () => void; children: ReactNode; foot: ReactNode }) {
   useEsc(props.onClose);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { api, currentSchoolYear, isAppError, seatLabel, sexLabel, type ClassCount, type Draft, type Sex, type Student } from "../../api";
 import { Kbd } from "../../components/Brand";
 import { StepFrame, StudentChips, type Form } from "./Record";
@@ -10,7 +10,7 @@ const SEARCH_ICON = (
   </svg>
 );
 
-function ago(ms: number): string {
+export function ago(ms: number): string {
   const m = Math.round((Date.now() - ms) / 60000);
   if (m < 1) return "방금";
   if (m < 60) return `${m}분 전`;
@@ -41,9 +41,13 @@ export function StudentStep(props: {
   form: Form;
   patch: (p: Partial<Form>) => void;
   onNext: () => void;
+  /** 전에 쓰다 만 상담 (상담 기록에서만) */
+  draft?: Draft | null;
   onRestore?: (payload: string, step: number) => Promise<void>;
+  onDraftClear?: () => Promise<void>;
   onImportRecords?: () => void;
-  /** 응급 후송 기록(v0.5)에서 쓸 때: 제목을 바꾸고, 한 명만 고르고, 상담 임시 저장 안내는 숨긴다 */
+  eyebrow?: ReactNode;
+  /** 응급 후송 기록(v0.5)에서 쓸 때: 제목을 바꾸고, 한 명만 고른다 */
   title?: string;
   single?: boolean;
 }) {
@@ -52,7 +56,7 @@ export function StudentStep(props: {
   const [hits, setHits] = useState<Student[] | null>(null);
   const [active, setActive] = useState(0);
   const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const draft = props.draft;
   const [draftError, setDraftError] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
@@ -60,10 +64,6 @@ export function StudentStep(props: {
 
   useEffect(() => {
     api.classList(currentSchoolYear()).then(setClasses).catch(() => setClasses([]));
-  }, []);
-  useEffect(() => {
-    if (!props.single) api.draftGet().then(setDraft).catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -125,6 +125,7 @@ export function StudentStep(props: {
   return (
     <StepFrame
       dir={props.dir}
+      eyebrow={props.eyebrow}
       title={props.title ?? "누구를 상담하나요?"}
       next={{ label: "다음", keys: "Enter", disabled: form.students.length === 0, onClick: props.onNext }}
       // 기록이 하나도 없을 때만 왼쪽 아래에 기존 기록 가져오기 입구 (12-19 김지안). 반 목록이 길어도 늘 보인다
@@ -151,7 +152,7 @@ export function StudentStep(props: {
           <button
             type="button"
             className="lnk mute"
-            onClick={() => api.draftClear().then(() => setDraft(null)).catch(() => undefined)}
+            onClick={() => void props.onDraftClear?.().catch(() => undefined)}
           >
             지우기
           </button>

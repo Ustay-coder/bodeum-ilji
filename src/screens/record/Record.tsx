@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api, isAppError, studentMeta, type Lookup, type Student } from "../../api";
-import { Kbd, Wordmark } from "../../components/Brand";
+import { api, isAppError, studentMeta, type Draft, type Lookup, type Student } from "../../api";
+import { Kbd } from "../../components/Brand";
+import { useLeave } from "../../components/leave";
 import { Steps } from "../../components/Steps";
+import { DraftAsk } from "./DraftAsk";
+import { StepHint, useStepHint } from "./StepHint";
 import { StudentStep } from "./StudentStep";
 import { TileStep } from "./TileStep";
 import { ComplaintStep, BodyStep } from "./TextSteps";
@@ -31,7 +34,7 @@ export const EMPTY: Form = {
   occurredAt: null,
 };
 
-type DraftPayload = Omit<Form, "students"> & { v: 1; studentIds: number[] };
+export type DraftPayload = Omit<Form, "students"> & { v: 1; studentIds: number[] };
 
 export type Saved = { names: string[]; recordIds: number[] };
 
@@ -41,8 +44,10 @@ export type Saved = { names: string[]; recordIds: number[] };
  */
 export function RecordFlow(props: {
   onSaved: (s: Saved) => void;
-  onLogs: () => void;
-  onSettings: () => void;
+  /** 단계가 바뀔 때. ②부터 사이드바가 접힌다 (v0.1.6) */
+  onStep: (step: number) => void;
+  /** 첫 화면 제목 위 한 줄에 쓴다 */
+  schoolName?: string | null;
   /** 기록이 하나도 없을 때만: "전에 쓰던 상담 기록이 있나요? 엑셀에서 가져오기" */
   onImportRecords?: () => void;
   /** 학생 이력에서 "이 학생 새 상담": 학생을 채우고 ② 분류부터 */
@@ -70,6 +75,7 @@ export function RecordFlow(props: {
   const root = useRef<HTMLDivElement>(null);
   const leaving = useRef<Leaving | null>(null);
 
+  const { onStep } = props;
   const go = useCallback(
     (to: number) => {
       const next = Math.max(0, Math.min(5, to));
@@ -77,8 +83,9 @@ export function RecordFlow(props: {
       if (next !== step) leaving.current = snapshot(root.current, step, next);
       setDir(to >= step ? "fwd" : "bwd");
       setStep(next);
+      onStep(next);
     },
-    [step],
+    [step, onStep],
   );
 
   useLayoutEffect(() => {
@@ -87,6 +94,7 @@ export function RecordFlow(props: {
     if (l && root.current) play(root.current, l);
   }, [step]);
 
+  const hint = useStepHint(step > 0);
   const patch = useCallback((p: Partial<Form>) => setForm((f) => ({ ...f, ...p })), []);
 
   // ---- 임시 저장 ----
@@ -95,9 +103,23 @@ export function RecordFlow(props: {
   const latest = useRef({ form, step });
   latest.current = { form, step };
 
+  // 전에 쓰다 만 상담. 임시 저장은 한 건뿐이라, 이어 쓸지 지울지 정하기 전에는 덮어쓰지 않는다 (v0.1.6)
+  const [held, setHeldState] = useState<Draft | null>(null);
+  const heldRef = useRef<Draft | null>(null);
+  const setHeld = useCallback((d: Draft | null) => {
+    heldRef.current = d;
+    setHeldState(d);
+  }, []);
+  const draftRead = useRef<Promise<void> | null>(null);
+  useEffect(() => {
+    draftRead.current ??= api.draftGet().then(setHeld).catch(() => undefined);
+  }, [setHeld]);
+
+  const saving = useRef<Promise<void>>(Promise.resolve());
   const flush = useCallback(async () => {
+    await draftRead.current;
     const { form: f, step: s } = latest.current;
-    if (!dirty.current || f.students.length === 0) return;
+    if (heldRef.current || !dirty.current || f.students.length === 0) return saving.current;
     dirty.current = false;
     firstPending.current = null;
     const payload: DraftPayload = {
@@ -110,13 +132,23 @@ export function RecordFlow(props: {
       actionMemo: f.actionMemo,
       occurredAt: f.occurredAt,
     };
-    try {
-      await api.draftSave(s + 1, JSON.stringify(payload));
-      setSavedOnce(true);
-    } catch {
-      dirty.current = true;
-    }
+    saving.current = api
+      .draftSave(s + 1, JSON.stringify(payload))
+      .then(() => setSavedOnce(true))
+      .catch(() => {
+        dirty.current = true;
+      });
+    return saving.current;
   }, []);
+
+  // 메뉴나 로고로 나가면 쓰던 내용을 임시 저장하고 나간다
+  useLeave({
+    out: async () => {
+      if (latest.current.form.students.length === 0) return "idle";
+      await flush();
+      return dirty.current ? "failed" : "saved";
+    },
+  });
 
   useEffect(() => {
     if (form.students.length === 0) return;
@@ -147,8 +179,16 @@ export function RecordFlow(props: {
       occurredAt: p.occurredAt ?? null,
     });
     setDir("fwd");
-    setStep(Math.max(1, Math.min(5, savedStep - 1)));
-  }, []);
+    const to = Math.max(1, Math.min(5, savedStep - 1));
+    setStep(to);
+    onStep(to);
+    setHeld(null);
+  }, [onStep, setHeld]);
+  const dropHeld = useCallback(async () => {
+    await api.draftClear();
+    setHeld(null);
+    await flush();
+  }, [flush, setHeld]);
 
   const etcAction = useMemo(() => acts.find((a) => a.name === "기타")?.id ?? null, [acts]);
 
@@ -183,21 +223,21 @@ export function RecordFlow(props: {
   const intro = useRef(!!props.intro);
   if (step !== 0) intro.current = false;
 
-  const right =
-    step === 0 ? (
-      <>
-        <button type="button" onClick={props.onLogs}>일지 목록</button>
-        <button type="button" onClick={props.onSettings}>설정</button>
-      </>
-    ) : savedOnce ? (
-      <span className="saved-note" role="status">임시 저장됨</span>
-    ) : null;
+  const right = step > 0 && savedOnce ? <span className="saved-note" role="status">임시 저장됨</span> : null;
 
   return (
     <div className={`rec ${intro.current ? "intro" : ""}`} ref={root}>
       <header className="rec-top">
-        <Wordmark />
-        <Steps label="상담 기록 단계" labels={STEP_LABELS} current={step} onGo={go} />
+        <span />
+        <Steps
+          label="상담 기록 단계"
+          labels={STEP_LABELS}
+          current={step}
+          onGo={(i) => {
+            hint.done();
+            go(i);
+          }}
+        />
         <div className="right">{right}</div>
       </header>
       {lookupError && (
@@ -206,7 +246,18 @@ export function RecordFlow(props: {
         </p>
       )}
       {step === 0 && (
-        <StudentStep key="s0" dir={dir} form={form} patch={patch} onNext={() => go(1)} onRestore={restore} onImportRecords={props.onImportRecords} />
+        <StudentStep
+          key="s0"
+          dir={dir}
+          form={form}
+          patch={patch}
+          onNext={() => go(1)}
+          draft={held}
+          onRestore={restore}
+          onDraftClear={dropHeld}
+          onImportRecords={props.onImportRecords}
+          eyebrow={<Eyebrow schoolName={props.schoolName} />}
+        />
       )}
       {step === 1 && (
         <TileStep
@@ -267,7 +318,32 @@ export function RecordFlow(props: {
           onSave={save}
         />
       )}
+      {hint.show && <StepHint onClose={hint.done} />}
+      {held && form.students.length > 0 && (
+        <DraftAsk
+          draft={held}
+          cats={cats}
+          onResume={() => restore(held.payload, held.step)}
+          onDrop={dropHeld}
+          onDismiss={() => {
+            // 정하지 않고 닫으면 쓰던 상담을 그대로 두고 학생 고르기로
+            setForm(EMPTY);
+            go(0);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** 첫 화면 제목 위: 학교 이름(설정에 적었을 때)과 오늘 날짜 */
+function Eyebrow(props: { schoolName?: string | null }) {
+  const today = new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" });
+  return (
+    <p className="eyebrow">
+      {props.schoolName && <b>{props.schoolName} 보건실</b>}
+      <span>{today}</span>
+    </p>
   );
 }
 
@@ -275,6 +351,8 @@ export function RecordFlow(props: {
 export function StepFrame(props: {
   dir: "fwd" | "bwd";
   students?: Student[];
+  /** 제목 위 작은 한 줄 */
+  eyebrow?: React.ReactNode;
   title: React.ReactNode;
   lead?: string;
   children: React.ReactNode;
@@ -292,6 +370,7 @@ export function StepFrame(props: {
         <div className={`rec-col ${props.dir}`}>
           {props.students && props.students.length > 0 && <StudentChips students={props.students} />}
           <div className="head">
+            {props.eyebrow}
             <h1 className="h1" tabIndex={-1}>{props.title}</h1>
             {props.lead && <p className="lead">{props.lead}</p>}
           </div>

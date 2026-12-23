@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { api, seatShort, TRANSPORT_METHODS, type Student, type Transport } from "../api";
-import { CHECK, Kbd, PENCIL, Wordmark } from "../components/Brand";
+import { CHECK, Kbd, PENCIL } from "../components/Brand";
+import { useLeave } from "../components/leave";
 import { Steps } from "../components/Steps";
 import { EMPTY, StepFrame, inField, type Form } from "./record/Record";
 import { StudentStep } from "./record/StudentStep";
@@ -40,7 +41,7 @@ function fromParts(date: string, time: string): number | null {
 /**
  * 응급 후송 기록 추가 (PRD v0.5 FR-J03, 12-21 김지안 "상담 기록 추가하는 것처럼"):
  * ① 학생 → ② 증상 → ③ 응급 처치 → ④ 이송(병원·방법) → ⑤ 결과 → ⑥ 확인·저장.
- * 상담 기록과 같은 단계 화면(사이드바 없음, 한 화면에 한 가지). 학생 고르기는 상담 기록 ①을 그대로 쓰되 한 명만.
+ * 상담 기록과 같은 단계 화면(사이드바는 접힘, 한 화면에 한 가지). 학생 고르기는 상담 기록 ①을 그대로 쓰되 한 명만.
  * 결과는 다녀온 뒤 적어도 된다(목록에서 줄을 눌러 오른쪽 패널에서 채움). 일시는 ⑥에서 고친다.
  */
 export function TransportFlow(props: { onClose: () => void; onSaved: (t: Transport) => void }) {
@@ -65,6 +66,13 @@ export function TransportFlow(props: { onClose: () => void; onSaved: (t: Transpo
     leaving.current = null;
     if (l && root.current) play(root.current, l);
   }, [step]);
+
+  useLeave({
+    ask: () =>
+      f.student || f.symptom || f.firstAid || f.hospital || f.method || f.result
+        ? { title: "응급 후송 기록을 그만 쓸까요?", sub: "이 기록은 임시 저장되지 않아서, 지금 나가면 쓴 내용이 지워져요." }
+        : null,
+  });
 
   const students = f.student ? [f.student] : [];
   // 상담 기록 ①을 그대로 쓰려고 학생만 담은 Form으로 건넨다
@@ -98,7 +106,7 @@ export function TransportFlow(props: { onClose: () => void; onSaved: (t: Transpo
   return (
     <div className="rec" ref={root}>
       <header className="rec-top">
-        <Wordmark />
+        <span />
         <Steps label="응급 후송 기록 단계" labels={TRANSPORT_STEPS} current={step} onGo={(i) => (i === 0 || f.student ? go(i) : undefined)} />
         <div className="right">
           <button type="button" onClick={props.onClose}>

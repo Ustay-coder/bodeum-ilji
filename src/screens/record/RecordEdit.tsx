@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, isAppError, studentMeta, type Lookup, type RecordRow } from "../../api";
-import { Kbd, PENCIL, Wordmark } from "../../components/Brand";
+import { Kbd, PENCIL } from "../../components/Brand";
+import { useLeave } from "../../components/leave";
 import { useEsc } from "../../components/Ui";
 import { ampm, dayShort, parseYmd, ymd, hm as toTime } from "../../time";
 import { StepFrame, type Form } from "./Record";
@@ -19,7 +20,7 @@ const same = (a: number[], b: number[]) => a.length === b.length && a.every((x) 
 
 /**
  * 기록 고치기 (FR-C07): 확인 화면 모양. 연필을 누르면 그 단계 화면만 열리고 "적용"하면 돌아온다.
- * 학생은 바꾸지 않는다. 사이드바 없음, Esc 닫기.
+ * 학생은 바꾸지 않는다. 사이드바는 접힘, Esc 닫기.
  */
 export function RecordEdit(props: { id: number; onClose: () => void; onSaved: (r: RecordRow, changed: Key[]) => void }) {
   const [orig, setOrig] = useState<RecordRow | null>(null);
@@ -74,6 +75,10 @@ export function RecordEdit(props: { id: number; onClose: () => void; onSaved: (r
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orig, form, date, time, etc]);
+
+  useLeave({
+    ask: () => (changed.length > 0 ? { title: "기록 고치기를 그만할까요?", sub: "고친 내용을 저장하지 않아서, 지금 나가면 지워져요." } : null),
+  });
 
   async function save() {
     if (!form || !orig || busy) return;
@@ -130,7 +135,7 @@ export function RecordEdit(props: { id: number; onClose: () => void; onSaved: (r
   const back = () => setStep(null);
   const top = orig && (
     <header className="rec-top">
-      <Wordmark />
+      <span />
       <div className="edit-mid">
         <span className="edit-tag">기록 고치기</span>
         <span className="muted">
