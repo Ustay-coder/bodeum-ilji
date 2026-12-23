@@ -22,9 +22,9 @@ function splitDigits(d: string): string[] | null {
   }
 }
 
-/** "2-3-15"·"2 3"·"2315"를 학년·반·번호로 읽는다. 숫자가 아니면 undefined, 읽을 수 없는 숫자면 null */
+/** "2-3-15"·"2-3/15"·"2 3"·"2315"를 학년·반·번호로 읽는다. 숫자가 아니면 undefined, 읽을 수 없는 숫자면 null */
 function parseSeat(raw: string): SeatQuery | null | undefined {
-  const parts = raw.trim().split(/[-\s.]+/).filter(Boolean);
+  const parts = raw.trim().split(/[-\s./]+/).filter(Boolean);
   if (!parts.length || !parts.every((p) => /^\d+$/.test(p))) return undefined;
   const digits = parts.length > 1 ? parts : splitDigits(parts[0]);
   if (!digits) return null;
@@ -37,7 +37,7 @@ const isAt = (s: Student, q: SeatQuery) =>
   (q.class_no === undefined || s.class_no === q.class_no) &&
   (q.number === undefined || s.number === q.number);
 
-/** 이름·초성·"2-3-15"·"2315" (상담 기록 ①과 같은 규칙) */
+/** 이름·초성·"2-3-15"·"2-3/15"(목록에 보이는 모양)·"2315" (상담 기록 ①과 같은 규칙) */
 export function matches(r: RosterRow, raw: string): boolean {
   const q = raw.replace(/\s+/g, "");
   if (!q) return true;
