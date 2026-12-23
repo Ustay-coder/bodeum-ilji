@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api, isAppError, studentMeta, type Draft, type Lookup, type Student } from "../../api";
+import { api, isAppError, studentMeta, type Draft, type Student } from "../../api";
 import { Kbd } from "../../components/Brand";
 import { useLeave } from "../../components/leave";
 import { Steps } from "../../components/Steps";
+import { useLookups } from "../../useLookups";
 import { DraftAsk } from "./DraftAsk";
 import { StepHint, useStepHint } from "./StepHint";
 import { StudentStep } from "./StudentStep";
@@ -58,19 +59,8 @@ export function RecordFlow(props: {
   const [step, setStep] = useState(props.initialStudents?.length ? 1 : 0);
   const [dir, setDir] = useState<"fwd" | "bwd">("fwd");
   const [form, setForm] = useState<Form>(() => (props.initialStudents?.length ? { ...EMPTY, students: props.initialStudents } : EMPTY));
-  const [cats, setCats] = useState<Lookup[]>([]);
-  const [acts, setActs] = useState<Lookup[]>([]);
+  const { cats, setCats, acts, setActs, failed: lookupError } = useLookups();
   const [savedOnce, setSavedOnce] = useState(false);
-  const [lookupError, setLookupError] = useState(false);
-
-  useEffect(() => {
-    Promise.all([api.lookupList("category"), api.lookupList("action")])
-      .then(([c, a]) => {
-        setCats(c);
-        setActs(a);
-      })
-      .catch(() => setLookupError(true));
-  }, []);
 
   const root = useRef<HTMLDivElement>(null);
   const leaving = useRef<Leaving | null>(null);

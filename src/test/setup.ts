@@ -20,6 +20,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   Element.prototype.scrollTo = vi.fn();
   Object.defineProperty(Element.prototype, "animate", { configurable: true, writable: true, value: vi.fn(() => new FinishedAnimation()) });
+  Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, writable: true, value: vi.fn(() => []) });
   localStorage.clear();
 });
 

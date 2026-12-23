@@ -32,6 +32,11 @@ export const SLIDERS = (
     <circle cx="10" cy="17" r="2" />
   </svg>
 );
+export const DOWNLOAD = (
+  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+  </svg>
+);
 export const TRASH = (
   <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13" />

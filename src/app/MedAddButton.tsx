@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MedAddMenu } from "../screens/Medicines";
+import { AddMenu } from "../components/AddMenu";
 
 /** 약품 현황 오른쪽 위 "+ 약품 추가 ▾" */
 export function MedAddButton(props: { onOne: () => void; onImport: () => void }) {
@@ -19,7 +19,16 @@ export function MedAddButton(props: { onOne: () => void; onImport: () => void })
           ▾
         </span>
       </button>
-      {open && <MedAddMenu onClose={() => setOpen(false)} onOne={choose(props.onOne)} onImport={choose(props.onImport)} />}
+      {open && (
+        <AddMenu
+          className="medmenu"
+          onClose={() => setOpen(false)}
+          items={[
+            { title: "한 가지 추가", note: "오른쪽에 입력 창이 열려요", onPick: choose(props.onOne) },
+            { title: "엑셀로 가져오기", note: "약품 목록을 한꺼번에", onPick: choose(props.onImport) },
+          ]}
+        />
+      )}
     </span>
   );
 }

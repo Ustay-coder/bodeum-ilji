@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { save } from "@tauri-apps/plugin-dialog";
 import { api, currentSchoolYear, type StatClass, type StatCount, type Stats as S } from "../api";
-import { useEsc, type ShowToast } from "../components/Ui";
+import { DOWNLOAD, useEsc, type ShowToast } from "../components/Ui";
+import { saveXlsx } from "../saveXlsx";
 import { Count } from "./listMotion";
 
 /** 학년도 달 순서 3월 ~ 다음 해 2월 */
@@ -56,15 +56,15 @@ export function Stats(props: { toast: ShowToast }) {
   }, [year, span]);
 
   const period = `${year}학년도 ${spanName(span)}`;
-  async function exportXlsx() {
-    const path = await save({ defaultPath: `보건실통계_${period.replace(/\s/g, "_")}.xlsx`, filters: [{ name: "엑셀", extensions: ["xlsx"] }] }).catch(() => null);
-    if (!path) return;
+  const exportXlsx = () => {
     const r = rangeOf(year, span);
-    api
-      .statsExport(r.from, r.to, period, path)
-      .then(() => props.toast({ title: `${period} 통계를 엑셀로 저장했어요`, ms: 3000 }))
-      .catch(() => props.toast({ title: "저장하지 못했어요", detail: "다른 곳을 골라 다시 저장해 주세요", ms: 4000 }));
-  }
+    void saveXlsx({
+      fileName: `보건실통계_${period.replace(/\s/g, "_")}.xlsx`,
+      write: (path) => api.statsExport(r.from, r.to, period, path),
+      doneTitle: () => `${period} 통계를 엑셀로 저장했어요`,
+      toast: props.toast,
+    });
+  };
 
   if (error)
     return (
@@ -160,9 +160,7 @@ export function Stats(props: { toast: ShowToast }) {
         </span>
         <span className="msum-r">
           <button type="button" className="tlink plain" onClick={exportXlsx}>
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
-            </svg>
+            {DOWNLOAD}
             엑셀로 저장
           </button>
         </span>
