@@ -122,14 +122,6 @@ h1, h2, p { margin: 0; }
 .alert { padding: 12px 16px; border-radius: 12px; background: var(--danger-bg); color: var(--danger); font-size: 15px; }
 .tag { font-size: 13px; padding: 1px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-strong); }
 
-/* 알림 (아래 가운데) */
-.toast {
-  position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);
-  background: var(--text); color: #fff; padding: 12px 20px; border-radius: 12px;
-  display: flex; gap: 8px; align-items: center; box-shadow: 0 8px 24px rgba(32, 35, 45, 0.18);
-}
-.toast span { color: #c9ccd8; }
-
 /* 명부 가져오기 */
 .dropzone {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
