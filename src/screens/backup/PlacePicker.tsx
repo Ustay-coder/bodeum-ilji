@@ -11,11 +11,14 @@ const WARN = (
 
 const BYTES_PER_GB = 1e9;
 const BYTES_PER_MB = 1e6;
-function freeText(bytes: number | null) {
+function freeSpaceText(bytes: number | null) {
   if (bytes === null) return "";
   if (bytes >= BYTES_PER_GB) return `남은 공간 ${(bytes / BYTES_PER_GB).toFixed(1)}GB`;
   return `남은 공간 ${Math.max(1, Math.round(bytes / BYTES_PER_MB))}MB`;
 }
+
+/** 꽂힌 USB나 외장 디스크. PC가 고장 나도 남는 곳 */
+const isRecommended = (place: BackupPlace) => place.removable && !place.same_disk;
 
 /** 저장할 곳 목록과 고른 곳. 직접 백업과 자동 백업 켜기가 함께 쓴다 */
 export function usePlaces() {
@@ -29,7 +32,7 @@ export function usePlaces() {
       .then((found) => {
         setPlaces(found);
         // 꽂힌 USB·외장 디스크가 있으면 그것, 없으면 첫 곳
-        setSelected(Math.max(0, found.findIndex((p) => p.removable && !p.same_disk)));
+        setSelected(Math.max(0, found.findIndex(isRecommended)));
       })
       // 목록을 못 읽어도 폴더를 직접 고를 수 있다
       .catch(() => setPlaces([]));
@@ -64,9 +67,9 @@ export function PlacePicker({ picker }: { picker: ReturnType<typeof usePlaces> }
             <span className="lt">
               <span className="n">
                 {p.name}
-                {p.removable && !p.same_disk && <span className="tag">권장</span>}
+                {isRecommended(p) && <span className="tag">권장</span>}
               </span>
-              <span className="s">{p.same_disk ? "상담 기록과 같은 디스크" : freeText(p.free)}</span>
+              <span className="s">{p.same_disk ? "상담 기록과 같은 디스크" : freeSpaceText(p.free)}</span>
             </span>
           </button>
         ))}

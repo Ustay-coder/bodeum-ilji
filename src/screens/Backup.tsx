@@ -74,23 +74,23 @@ export function BackupBanner(props: { status: BackupStatus; onBackup: () => void
 
 /** 0은 끄기 */
 const ALERT_DAYS = [3, 7, 14, 0] as const;
+const DEFAULT_ALERT_DAYS = 7;
 
 /** 설정 › 자료 백업 */
 export function BackupSettings(props: { status: BackupStatus | null; onBackup: () => void; onRestore: (path: string) => void; onChanged: () => void; toast: ShowToast }) {
-  const s = props.status;
-  const [err, setErr] = useState<string | null>(null);
-  const every = s?.every_days ?? 7;
-  const setEvery = (d: number) => {
+  const { status, onChanged, toast } = props;
+  const last = status?.last ?? null;
+  const changeAlertDays = (days: number) => {
     api
-      .backupEverySet(d)
+      .backupEverySet(days)
       .then(() => {
-        props.onChanged();
-        props.toast({ title: d ? `${d}일마다 알려 드릴게요` : "백업 알림을 껐어요", ms: 2500 });
+        onChanged();
+        toast({ title: days ? `${days}일마다 알려 드릴게요` : "백업 알림을 껐어요", ms: 2500 });
       })
+      // 저장하지 못하면 status가 그대로라 고르기 전 값이 계속 골라져 보인다
       .catch(() => undefined);
   };
-  async function pick() {
-    setErr(null);
+  async function pickAndRestore() {
     const path = await pickBackupFile();
     if (path) props.onRestore(path);
   }
@@ -108,13 +108,13 @@ export function BackupSettings(props: { status: BackupStatus | null; onBackup: (
               {BK_ICON()}
             </span>
             <span className="sm2">
-              {s?.last ? (
+              {last ? (
                 <>
                   <span className="t">
-                    {whenText(s.last.at)}
-                    {s.last.place ? ` · ${s.last.place}` : ""}
+                    {whenText(last.at)}
+                    {last.place ? ` · ${last.place}` : ""}
                   </span>
-                  <span className="s">{infoLine(s.last)}</span>
+                  <span className="s">{infoLine(last)}</span>
                 </>
               ) : (
                 <>
@@ -129,7 +129,7 @@ export function BackupSettings(props: { status: BackupStatus | null; onBackup: (
           </div>
         </div>
       </section>
-      <AutoBackupSection last={s?.last?.at ?? null} onChanged={props.onChanged} toast={props.toast} />
+      <AutoBackupSection last={last?.at ?? null} onChanged={onChanged} toast={toast} />
       <section className="setgroup">
         <h2 className="sg">알림</h2>
         <div className="day2">
@@ -138,17 +138,17 @@ export function BackupSettings(props: { status: BackupStatus | null; onBackup: (
               <span className="t">백업 알림</span>
               <span className="s">마지막 백업 뒤 이만큼 지나면 일지 목록 위에 알려 드려요</span>
             </span>
-            <DaysChoice label="백업 알림" days={ALERT_DAYS} value={every} text={(d) => (d ? `${d}일` : "끄기")} onChange={setEvery} />
+            <DaysChoice label="백업 알림" days={ALERT_DAYS} value={status?.every_days ?? DEFAULT_ALERT_DAYS} text={(days) => (days ? `${days}일` : "끄기")} onChange={changeAlertDays} />
           </div>
         </div>
       </section>
       <section className="setgroup">
         <h2 className="sg">복원</h2>
         <div className="day2">
-          <button type="button" className="setrow" onClick={pick}>
+          <button type="button" className="setrow" onClick={pickAndRestore}>
             <span className="sm2">
               <span className="t">백업 파일로 복원</span>
-              <span className="s">{err ?? "지금 기록이 백업할 때 기록으로 바뀌어요. 바꾸기 전에 지금 기록을 한 번 더 백업해 둬요"}</span>
+              <span className="s">지금 기록이 백업할 때 기록으로 바뀌어요. 바꾸기 전에 지금 기록을 한 번 더 백업해 둬요</span>
             </span>
             <span className="v">파일 고르기</span>
             {CHEV_R}
