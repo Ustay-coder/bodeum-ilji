@@ -1,0 +1,6 @@
+results/
+*.server.log
+__pycache__/
+models/
+bin/
+venv/
