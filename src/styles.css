@@ -1106,6 +1106,10 @@ button.mrow:hover .c-tool, button.mrow:focus-visible .c-tool { visibility: visib
 .loc .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent-strong); font-size: 12px; font-weight: 500; }
 .lnk.plainl { align-self: flex-start; color: #3a3f4c; font-weight: 400; padding-left: 4px; }
 .bkwarn { display: flex; gap: 10px; padding: 12px 14px; border: 1px solid #f1d9c9; border-radius: 12px; background: #fff8f3; font-size: 14px; line-height: 21px; color: #3a3f4c; }
+.moves { margin: 0; padding: 6px 24px 6px 48px; }
+.moves li { padding: 10px 0; font-size: 16px; }
+.moves li::marker { color: var(--accent); font-weight: 500; }
+.moves .lnk { margin-left: 12px; }
 .bknote { margin: 0; font-size: 13px; line-height: 20px; color: var(--muted); }
 .rcard { display: flex; align-items: center; gap: 16px; padding: 22px 24px; border-radius: 20px; background: #fff; }
 .rcard svg { flex: none; }

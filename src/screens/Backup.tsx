@@ -1,27 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, isAppError, type BackupInfo, type BackupPlace, type BackupStatus } from "../api";
-import { Kbd, Wordmark } from "../components/Brand";
-import { CHEV_R, Modal, type ShowToast } from "../components/Ui";
-import { ampm, isToday, pad, ymd } from "../time";
+import { api, type BackupInfo, type BackupStatus } from "../api";
+import { Wordmark } from "../components/Brand";
+import { CHEV_R, type ShowToast } from "../components/Ui";
+import { isToday, pad, whenText, ymd } from "../time";
+import { AutoBackupSection } from "./backup/AutoBackup";
+import { DaysChoice } from "./backup/DaysChoice";
+import { MovePc } from "./backup/MovePc";
 import { foldAway } from "./listMotion";
 import { StepFrame } from "./record/Record";
 
 /**
  * 자료 백업·복원 (PRD v0.4 FR-F, UI-11, 시안 SettingsBackup·BackupFirst·BackupSameDisk·BackupDone·RestoreStart·LogBackupDue).
- * 설정 › 자료 백업에 있고(사이드바 아님), 7일이 지나면 일지 목록 위에 알림. 비밀번호 없음 (12-19 김지안).
+ * 설정 › 자료 백업에 있고(사이드바 아님), 7일이 지나면 일지 목록 위에 알림. 비밀번호 없음 (12-19, 12-23 김지안).
+ * 저장할 곳 고르기와 자동 백업은 backup/ 폴더에 있다.
  */
 
 export const BK_ICON = (color = "#5548A8", size = 22) => (
   <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M12 3v11M7.5 9.5 12 14l4.5-4.5" />
     <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
-  </svg>
-);
-const WARN = (
-  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B4541F" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", marginTop: 2 }}>
-    <path d="M12 3 2 20h20L12 3z" />
-    <path d="M12 10v4M12 17.5v.01" />
   </svg>
 );
 const BDM = (
@@ -31,11 +29,6 @@ const BDM = (
   </svg>
 );
 
-/** "12월 16일 오후 4:12" / "오늘 오후 3:20" */
-export const whenText = (ms: number) => {
-  const d = new Date(ms);
-  return `${isToday(ms) ? "오늘" : `${d.getMonth() + 1}월 ${d.getDate()}일`} ${ampm(ms)}`;
-};
 export const infoLine = (b: BackupInfo) =>
   `${b.file_name} · 상담 기록 ${b.records.toLocaleString()}건 · 학생 ${b.students.toLocaleString()}명${b.medicines ? ` · 약품 ${b.medicines}가지` : ""}`;
 
@@ -48,8 +41,6 @@ export function backupLine(s: BackupStatus | null) {
   return `마지막 백업 ${isToday(s.last.at) ? "오늘" : `${d.getMonth() + 1}월 ${d.getDate()}일`} · ${alert}`;
 }
 
-const gb = (n: number | null) => (n == null ? "" : n >= 1e9 ? `남은 공간 ${(n / 1e9).toFixed(1)}GB` : `남은 공간 ${Math.max(1, Math.round(n / 1e6))}MB`);
-
 /** 일지 목록 위 알림 (마지막 백업 뒤 정한 날이 지나면). 나중에 = 다음 날 다시 */
 export function BackupBanner(props: { status: BackupStatus; onBackup: () => void; onLater: () => void }) {
   const s = props.status;
@@ -60,7 +51,7 @@ export function BackupBanner(props: { status: BackupStatus; onBackup: () => void
       <span className="t">
         {s.last ? (
           <>
-            마지막 백업이 <b>{s.days_since ?? 0}일 전</b>이에요. 외장하드나 USB에 백업해 두세요.
+            마지막 백업이 <b>{s.days_since ?? 0}일 전</b>이에요. {s.auto_on ? "자동 백업을 저장할 외장하드나 USB를 연결해 주세요." : "외장하드나 USB에 백업해 두세요."}
           </>
         ) : (
           <>
@@ -81,124 +72,8 @@ export function BackupBanner(props: { status: BackupStatus; onBackup: () => void
   );
 }
 
-/** 자료 백업하기 창: 저장할 곳만 고르면 바로 백업. 같은 디스크면 경고(그래도 할 수 있음) */
-export function BackupDialog(props: { onClose: () => void; onDone: (b: BackupInfo) => void }) {
-  const [places, setPlaces] = useState<BackupPlace[] | null>(null);
-  const [sel, setSel] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const go = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    api
-      .backupPlaces()
-      .then((p) => {
-        setPlaces(p);
-        // 꽂힌 USB·외장 디스크가 있으면 그것, 없으면 첫 곳
-        const i = p.findIndex((x) => x.removable && !x.same_disk);
-        setSel(i >= 0 ? i : 0);
-      })
-      .catch(() => setPlaces([]));
-  }, []);
-  useEffect(() => go.current?.focus(), [places]);
-
-  async function other() {
-    const dir = await open({ directory: true, multiple: false, title: "백업 파일을 저장할 폴더" }).catch(() => null);
-    if (typeof dir !== "string") return;
-    try {
-      const p = await api.backupPlaceOf(dir);
-      setPlaces((ps) => {
-        const list = (ps ?? []).filter((x) => x.dir !== p.dir);
-        setSel(list.length);
-        return [...list, p];
-      });
-    } catch {
-      setErr("이 폴더에는 저장할 수 없어요. 다른 곳을 골라 주세요.");
-    }
-  }
-
-  const place = places?.[sel];
-  const today = ymd(Date.now());
-  function run() {
-    if (!place || busy) return;
-    setBusy(true);
-    setErr(null);
-    api
-      .backupRun(place.dir, place.name, today)
-      .then(props.onDone)
-      .catch((e) => {
-        setBusy(false);
-        setErr(
-          isAppError(e) && e.code === "FILE_UNWRITABLE"
-            ? "여기에 저장하지 못했어요. USB가 꽂혀 있는지, 남은 공간이 있는지 확인해 주세요."
-            : "백업하는 중 문제가 생겼어요. 다시 해 주세요.",
-        );
-      });
-  }
-
-  return (
-    <Modal
-      title="자료 백업하기"
-      onClose={props.onClose}
-      foot={
-        <>
-          <button type="button" className="lnk mute" onClick={props.onClose}>
-            취소
-          </button>
-          <button ref={go} type="button" className="b1 sm" disabled={!place || busy} onClick={run}>
-            {busy ? "백업하는 중…" : place?.same_disk ? "그래도 백업하기" : "백업하기"} <Kbd light>Enter</Kbd>
-          </button>
-        </>
-      }
-    >
-      <div
-        className="bkdlg"
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
-            e.preventDefault();
-            run();
-          }
-        }}
-      >
-        <span className="sl">어디에 저장할까요?</span>
-        <div role="radiogroup" aria-label="저장할 곳" className="locs">
-          {places?.map((p, i) => (
-            <button key={p.dir} type="button" role="radio" aria-checked={i === sel} className="loc" onClick={() => setSel(i)}>
-              <span className="rd" aria-hidden="true" />
-              <span className="lt">
-                <span className="n">
-                  {p.name}
-                  {p.removable && !p.same_disk && <span className="tag">권장</span>}
-                </span>
-                <span className="s">{p.same_disk ? "상담 기록과 같은 디스크" : gb(p.free)}</span>
-              </span>
-            </button>
-          ))}
-          {places && places.length === 0 && <p className="muted small">USB나 외장하드를 꽂거나, 아래에서 폴더를 골라 주세요.</p>}
-          <button type="button" className="lnk plainl" onClick={other}>
-            다른 곳 고르기…
-          </button>
-        </div>
-        {place?.same_disk && (
-          <div role="alert" className="bkwarn">
-            {WARN}
-            <span>상담 기록과 같은 디스크예요. PC가 고장 나면 백업도 함께 잃을 수 있어요. 되도록 외장하드나 USB에 저장해 주세요.</span>
-          </div>
-        )}
-        {err && (
-          <p className="err2" role="alert">
-            {err}
-          </p>
-        )}
-        <p className="bknote">
-          파일 이름: 보듬일지_백업_{today}.bdm
-          <br />
-          백업 파일에는 학생 기록이 그대로 들어 있어요. USB는 잠글 수 있는 곳에 보관해 주세요.
-        </p>
-      </div>
-    </Modal>
-  );
-}
+/** 0은 끄기 */
+const ALERT_DAYS = [3, 7, 14, 0] as const;
 
 /** 설정 › 자료 백업 */
 export function BackupSettings(props: { status: BackupStatus | null; onBackup: () => void; onRestore: (path: string) => void; onChanged: () => void; toast: ShowToast }) {
@@ -254,21 +129,16 @@ export function BackupSettings(props: { status: BackupStatus | null; onBackup: (
           </div>
         </div>
       </section>
+      <AutoBackupSection last={s?.last?.at ?? null} onChanged={props.onChanged} toast={props.toast} />
       <section className="setgroup">
-        <h2 className="sg">설정</h2>
+        <h2 className="sg">알림</h2>
         <div className="day2">
           <div className="setrow static">
             <span className="sm2">
               <span className="t">백업 알림</span>
               <span className="s">마지막 백업 뒤 이만큼 지나면 일지 목록 위에 알려 드려요</span>
             </span>
-            <span className="seg2 bkseg" role="radiogroup" aria-label="백업 알림">
-              {[3, 7, 14, 0].map((d) => (
-                <button key={d} type="button" role="radio" aria-checked={every === d} aria-pressed={every === d} onClick={() => setEvery(d)}>
-                  {d ? `${d}일` : "끄기"}
-                </button>
-              ))}
-            </span>
+            <DaysChoice label="백업 알림" days={ALERT_DAYS} value={every} text={(d) => (d ? `${d}일` : "끄기")} onChange={setEvery} />
           </div>
         </div>
       </section>
@@ -285,6 +155,7 @@ export function BackupSettings(props: { status: BackupStatus | null; onBackup: (
           </button>
         </div>
       </section>
+      <MovePc onBackup={props.onBackup} />
     </>
   );
 }

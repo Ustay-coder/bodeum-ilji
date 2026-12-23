@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { Shell } from "../components/Shell";
 import { BackupBanner } from "../screens/Backup";
 import { ExpiryBanner } from "../screens/medicines/ExpiryBanner";
@@ -48,6 +48,10 @@ function addButton(app: AppModel, screen: MenuScreen): ReactNode {
 /** 메뉴로 가는 화면: 윗줄(돌아가기, 추가 버튼)과 알림 줄, 본문 */
 export function MenuArea({ app, status, screen }: ScreenProps<MenuScreen>) {
   const back = backTarget(screen);
+  // 창 전체가 스크롤되므로, 앞 화면에서 내려간 만큼 새 화면이 가운데부터 보이지 않게 맨 위로 올린다
+  useLayoutEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, [screen.kind]);
   return (
     <Shell
       {...newButton(app, screen)}

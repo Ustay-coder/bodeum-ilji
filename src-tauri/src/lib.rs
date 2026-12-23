@@ -10,6 +10,7 @@
 //! Tech Spec C, E, G 참고.
 
 pub mod app_error;
+pub mod auto_backup;
 pub mod backup;
 pub mod chosung;
 pub mod commands;
@@ -156,6 +157,7 @@ pub fn run() {
 
     builder
         .plugin(tauri_plugin_dialog::init())
+        .manage(auto_backup::Gate::default())
         .manage(commands::ImportState::default())
         .manage(commands::MedImportState::default())
         .manage(commands::RecImportState::default())
@@ -239,6 +241,11 @@ pub fn run() {
             commands::backup_run,
             commands::backup_every_set,
             commands::backup_snooze,
+            auto_backup::commands::auto_backup_status,
+            auto_backup::commands::auto_backup_on,
+            auto_backup::commands::auto_backup_every_set,
+            auto_backup::commands::auto_backup_off,
+            auto_backup::commands::auto_backup_run,
             commands::restore_inspect,
             commands::restore_apply,
             commands::rec_import_open,

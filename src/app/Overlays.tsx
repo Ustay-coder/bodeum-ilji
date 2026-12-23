@@ -1,7 +1,7 @@
 import { AskDialog } from "../components/Ui";
 import { Toast } from "../components/Toast";
 import { UpdateDialog } from "../components/UpdateDialog";
-import { BackupDialog } from "../screens/Backup";
+import { BackupDialog } from "../screens/backup/BackupDialog";
 import { Ready } from "../screens/onboarding/Ready";
 import { backupDoneToast } from "./messages";
 import type { AppModel } from "./useApp";
