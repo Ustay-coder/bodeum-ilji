@@ -1,3 +1,5 @@
+@AGENTS.md
+
 <!-- mergegrade:rules -->
 ## Code quality (MergeGrade)
 
