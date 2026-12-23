@@ -1,0 +1,121 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`약품 현황 > 검색하면 자리가 바뀐 줄이 떠오르고, 쉬면 찾은 말이 빛난다 > 검색 직후 1`] = `
+[
+  "줄 10 | opacity,transform | 140+0",
+  "줄 11 | opacity,transform | 140+10",
+  "줄 12 | opacity,transform | 140+20",
+]
+`;
+
+exports[`약품 현황 > 검색하면 자리가 바뀐 줄이 떠오르고, 쉬면 찾은 말이 빛난다 > 쉰 뒤 1`] = `
+[
+  "1 MARK | boxShadow | 700+0",
+  "10 MARK | boxShadow | 700+0",
+  "11 MARK | boxShadow | 700+0",
+  "12 MARK | boxShadow | 700+0",
+]
+`;
+
+exports[`약품 현황 > 고친 칸만 빛난다 1`] = `
+[
+  "2 c-num.have | backgroundColor,boxShadow,borderRadius | 1600+0",
+  "2 c-memo | backgroundColor,boxShadow,borderRadius | 1600+0",
+]
+`;
+
+exports[`약품 현황 > 다음 쪽과 앞 쪽은 줄이 미끄러져 들어온다 > 다음 쪽 1`] = `
+[
+  "줄 11 | opacity,transform | 220+0",
+  "줄 12 | opacity,transform | 220+10",
+  "11 막대 | transform | 300+0",
+  "12 막대 | transform | 300+10",
+]
+`;
+
+exports[`약품 현황 > 다음 쪽과 앞 쪽은 줄이 미끄러져 들어온다 > 앞 쪽 1`] = `
+[
+  "줄 1 | opacity,transform | 220+0",
+  "줄 2 | opacity,transform | 220+10",
+  "줄 3 | opacity,transform | 220+20",
+  "줄 4 | opacity,transform | 220+30",
+  "줄 5 | opacity,transform | 220+40",
+  "줄 6 | opacity,transform | 220+50",
+  "줄 7 | opacity,transform | 220+60",
+  "줄 8 | opacity,transform | 220+70",
+  "줄 9 | opacity,transform | 220+80",
+  "줄 10 | opacity,transform | 220+90",
+  "1 막대 | transform | 300+0",
+  "2 막대 | transform | 300+10",
+  "3 막대 | transform | 300+20",
+  "4 막대 | transform | 300+30",
+  "5 막대 | transform | 300+40",
+  "6 막대 | transform | 300+50",
+  "7 막대 | transform | 300+60",
+  "8 막대 | transform | 300+70",
+  "9 막대 | transform | 300+80",
+  "10 막대 | transform | 300+90",
+]
+`;
+
+exports[`약품 현황 > 바뀐 것 없이 저장하면 줄이 빛나기만 한다 1`] = `
+[
+  "줄 2 | backgroundColor | 2400+200",
+]
+`;
+
+exports[`약품 현황 > 새 약품이 다른 쪽에 있으면 그 쪽을 열고 내려앉는다 1`] = `
+[
+  "줄 11 | opacity,transform | 220+0",
+  "줄 12 | opacity,transform | 220+10",
+  "11 막대 | transform | 300+0",
+  "12 막대 | transform | 300+10",
+  "99 막대 | transform | 300+20",
+  "줄 99 | opacity,transform | 400+0",
+  "줄 99 | backgroundColor | 2400+200",
+]
+`;
+
+exports[`약품 현황 > 처음 열면 재고 막대가 차고 유통기한 꼬리표가 나타난다 1`] = `
+[
+  "1 막대 | transform | 300+0",
+  "2 막대 | transform | 300+10",
+  "3 막대 | transform | 300+20",
+  "4 막대 | transform | 300+30",
+  "5 막대 | transform | 300+40",
+  "6 막대 | transform | 300+50",
+  "7 막대 | transform | 300+60",
+  "8 막대 | transform | 300+70",
+  "9 막대 | transform | 300+80",
+  "10 막대 | transform | 300+90",
+  "1 dday.soon | transform,opacity | 300+220",
+]
+`;
+
+exports[`일지 목록 > 다른 줄을 열면 보라 선이 미끄러지고, 닫아도 흐리게 남는다 1`] = `
+[
+  "선 1 | transform | 180+0",
+]
+`;
+
+exports[`일지 목록 > 지운 줄은 접히고, 되돌리면 그 줄만 펴진다 > 되돌림 1`] = `
+[
+  "줄 2 | height,minHeight,paddingTop,paddingBottom,borderTopWidth,opacity | 220+0",
+  "줄 2 | backgroundColor | 1600+0",
+]
+`;
+
+exports[`일지 목록 > 지운 줄은 접히고, 되돌리면 그 줄만 펴진다 > 지움 1`] = `
+[
+  "줄 2 | height | 220+0",
+]
+`;
+
+exports[`일지 목록 > 처음 열 때는 움직이지 않고, 검색하면 줄이 떠오르고 찾은 말이 빛난다 1`] = `
+[
+  "줄 2 | opacity,transform | 140+0",
+  "줄 3 | opacity,transform | 140+10",
+  "2 MARK | boxShadow | 700+0",
+  "3 MARK | boxShadow | 700+0",
+]
+`;

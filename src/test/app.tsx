@@ -22,7 +22,8 @@ export async function openApp(handlers: Handlers = {}) {
   return calls;
 }
 export const pickStudent = async (name = "가상하늘") => fireEvent.click(await screen.findByRole("option", { name: new RegExp(name) }));
-export const type = async (label: string, value: string) => fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+export const type = async (label: string, value: string) =>
+  fireEvent.change(await screen.findByLabelText(label, { selector: "input, textarea" }), { target: { value } });
 
 export async function pickSheet() {
   fireEvent.click(await waitFor(() => document.querySelector<HTMLElement>(".drop") ?? Promise.reject(new Error("파일 놓는 곳이 없음"))));
