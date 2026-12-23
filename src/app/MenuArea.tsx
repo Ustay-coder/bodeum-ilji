@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Shell } from "../components/Shell";
 import { BackupBanner } from "../screens/Backup";
-import { ExpiryBanner } from "../screens/Medicines";
+import { ExpiryBanner } from "../screens/medicines/ExpiryBanner";
 import { TransportAddButton } from "../screens/Transports";
 import { MedAddButton } from "./MedAddButton";
 import { MenuPage } from "./MenuPages";

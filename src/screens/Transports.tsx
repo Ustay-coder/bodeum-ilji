@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { save } from "@tauri-apps/plugin-dialog";
 import { api, isAppError, seatShort, TRANSPORT_METHODS, type Student, type Transport, type TransportInput } from "../api";
 import { Kbd, PENCIL } from "../components/Brand";
-import { ConfirmDialog, EmptyCard, SidePanel, useEsc, type ShowToast } from "../components/Ui";
+import { PanelHead } from "../components/PanelHead";
+import { ConfirmDialog, DOWNLOAD, EmptyCard, SidePanel, useEsc, type ShowToast } from "../components/Ui";
+import { saveXlsx } from "../saveXlsx";
 import { hm, md, pad } from "../time";
 import { Count, enterRows, flashCells, foldAway, landRow, slideRows } from "./listMotion";
 
@@ -95,14 +96,8 @@ export function Transports(props: { toast: ShowToast; /** 단계 화면에서 �
     else landRow(el);
   }, [list, cur]);
 
-  async function exportXlsx() {
-    const path = await save({ defaultPath: "응급후송기록.xlsx", filters: [{ name: "엑셀", extensions: ["xlsx"] }] }).catch(() => null);
-    if (!path) return;
-    api
-      .transportExport(path)
-      .then((k) => props.toast({ title: `후송 기록 ${k}건을 엑셀로 저장했어요`, ms: 3000 }))
-      .catch(() => props.toast({ title: "저장하지 못했어요", detail: "다른 곳을 골라 다시 저장해 주세요", ms: 4000 }));
-  }
+  const exportXlsx = () =>
+    void saveXlsx({ fileName: "응급후송기록.xlsx", write: api.transportExport, doneTitle: (n) => `후송 기록 ${n}건을 엑셀로 저장했어요`, toast: props.toast });
 
   const panelOpen = editing !== null;
   const closePanel = () => setEditing(null);
@@ -154,9 +149,7 @@ export function Transports(props: { toast: ShowToast; /** 단계 화면에서 �
             )}
             <span className="msum-r">
               <button type="button" className="tlink plain" onClick={exportXlsx}>
-                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
-                </svg>
+                {DOWNLOAD}
                 내보내기
               </button>
             </span>
@@ -344,20 +337,16 @@ function TransportPanel(props: {
       }
     >
       {/* 머리: 누구의 어떤 후송인지. 패널 이름("후송 기록 고치기")은 되풀이하지 않는다 */}
-      <div className="p-student">
-        <div>
-          <div className="p-name">
+      <PanelHead
+        name={
+          <>
             {t ? t.student_name : "응급 후송 기록"}
             {t && seatOf(t) && <span className="p-seat">{seatOf(t)}</span>}
-          </div>
-          <div className="p-meta">
-            {t ? `${md(t.occurred_at)} ${hm(t.occurred_at)} 후송 · 마지막 고침 ${md(t.updated_at)}` : "학생만 꼭 넣어 주세요. 결과는 다녀온 뒤 적어도 돼요"}
-          </div>
-        </div>
-        <button type="button" className="xbtn" aria-label="닫기" onClick={props.onClose}>
-          ✕
-        </button>
-      </div>
+          </>
+        }
+        meta={t ? `${md(t.occurred_at)} ${hm(t.occurred_at)} 후송 · 마지막 고침 ${md(t.updated_at)}` : "학생만 꼭 넣어 주세요. 결과는 다녀온 뒤 적어도 돼요"}
+        onClose={props.onClose}
+      />
       <div
         className="p-form medform"
         onKeyDown={(e) => {
