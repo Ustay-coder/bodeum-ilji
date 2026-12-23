@@ -1,15 +1,30 @@
 import { useLayoutEffect, useRef } from "react";
 import { flyLogoInto } from "../screens/onboarding/motion";
 
-/** 워드마크 (로고는 임시) */
+/** 심볼 '포대기'. 원본은 design/logo/symbol.svg, 작은 크기용은 symbol-small.svg (틈이 넓음) */
+const LARGE = {
+  cy: 31,
+  r: 21,
+  left: "M25.67 51.05A82 82 0 0 0 66.54 105.25A2.4 2.4 0 0 1 65.61 109.75A62 62 0 0 1 36.15 105.23A36 36 0 0 1 21.42 50.11A2.4 2.4 0 0 1 25.67 51.05z",
+  right: "M42.65 63.22A47.5 47.5 0 0 0 95.41 50.67A2.4 2.4 0 0 1 99.14 50.86A36 36 0 0 1 86.50 104.00A2.4 2.4 0 0 1 84.72 104.16A74 74 0 0 1 39.63 66.53A2.4 2.4 0 0 1 42.65 63.22z",
+};
+const SMALL = {
+  cy: 28.5,
+  r: 22,
+  left: "M25.27 51.53A85 85 0 0 0 65.13 105.40A2.4 2.4 0 0 1 64.08 109.87A62 62 0 0 1 36.15 105.23A36 36 0 0 1 21.01 50.66A2.4 2.4 0 0 1 25.27 51.53z",
+  right: "M45.88 61.97A50 50 0 0 0 94.94 49.77A2.4 2.4 0 0 1 98.51 50.02A36 36 0 0 1 90.04 101.91A2.4 2.4 0 0 1 88.05 102.22A73 73 0 0 1 43.07 65.37A2.4 2.4 0 0 1 45.88 61.97z",
+};
+
 export function Mark(props: { size?: number }) {
-  const s = props.size ?? 28;
+  const s = props.size ?? 32;
+  const m = s <= 32 ? SMALL : LARGE;
   return (
     <svg aria-hidden="true" width={s} height={s} viewBox="0 0 120 120" fill="none">
-      <rect x="4" y="4" width="112" height="112" rx="32" fill="#5548A8" />
-      <path d="M32 70 C32 92 88 92 88 70" stroke="#FFFFFF" strokeWidth="9" strokeLinecap="round" />
-      <path d="M40 58 C40 76 80 76 80 58" stroke="#C9C2F0" strokeWidth="8" strokeLinecap="round" />
-      <circle cx="60" cy="44" r="12" fill="#FFFFFF" />
+      <g transform={m === SMALL ? "translate(0 1.75)" : undefined}>
+        <circle cx="60" cy={m.cy} r={m.r} fill="#F0805F" />
+        <path d={m.left} fill="#5548A8" />
+        <path d={m.right} fill="#5548A8" />
+      </g>
     </svg>
   );
 }

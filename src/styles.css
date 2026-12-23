@@ -174,7 +174,7 @@ h1, h2, p { margin: 0; }
   --ease: cubic-bezier(.3, .7, .2, 1);
 }
 button { font: inherit; }
-.wordmark { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; color: var(--text); }
+.wordmark { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; color: var(--text); }
 
 /* 상담 기록 윗줄: 가운데 스테퍼, 오른쪽 상태·닫기. 왼쪽은 처음 설치·복원에서만 워드마크 */
 .rec { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
@@ -350,7 +350,7 @@ button { font: inherit; }
 .side { width: 240px; box-sizing: border-box; background: #fff; border-right: 1px solid var(--line); display: flex; flex-direction: column; padding-bottom: 20px; position: sticky; top: 0; height: 100vh; z-index: 7; transition: width .22s var(--ease); }
 .side.folded { width: 64px; }
 .side.intro { animation: fadeOnly .6s ease-out 1.4s both; }
-.side-head { flex: none; height: 88px; padding: 0 11px 0 24px; display: flex; align-items: center; justify-content: space-between; }
+.side-head { flex: none; height: 88px; padding: 0 11px 0 20px; display: flex; align-items: center; justify-content: space-between; }
 .side.folded .side-head { height: 136px; padding: 0; flex-direction: column; justify-content: flex-start; }
 .side-home { display: flex; align-items: center; border: 0; background: none; padding: 0; color: inherit; cursor: pointer; border-radius: 10px; }
 .side.folded .side-home { height: 88px; flex: none; }
