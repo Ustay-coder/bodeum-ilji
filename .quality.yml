@@ -1,0 +1,33 @@
+# MergeGrade settings for this repository. Changes are reviewed like any other code: a pull
+# request is graded with the settings on its base branch, so a change here applies after merge.
+version: 1
+
+gate:
+  # report-only: results never block merging. "required" makes the MergeGrade check
+  # pass or fail (public repositories on every plan; private ones on Pro and Max). To stop a
+  # failing check from merging, also make MergeGrade a required check on the default branch.
+  mode: report-only
+  # Thresholds the gate will use: new logic files, and new type- or constant-only files.
+  # A changed file only has to keep its score on the base branch (or reach the threshold,
+  # if it was already above it), so older code never blocks a pull request on its own.
+  new_logic_file: 85
+  new_declaration_file: 90
+
+# Your own standards for the gate, on top of the grade. The grade itself never changes.
+# off: the gate leaves the criterion out and the fix prompt never asks for it.
+# min: a new file needs at least this score on it (1 to 5); a changed file only has to keep
+# what it had. Criteria: cohesion, readability, naming, error_handling, types, testability,
+# comments, dead_code, file_length, unchecked_casts.
+# criteria:
+#   comments: off
+#   error_handling: { min: 3 }
+
+# Other standards for some folders. Where two match a file, the lower one here wins.
+# overrides:
+#   - paths: ["src/legacy/**"]
+#     gate: { new_logic_file: 75 }
+#     criteria:
+#       comments: on
+
+# Paths MergeGrade does not score, as globs, for example "src/generated/**".
+ignore: []
