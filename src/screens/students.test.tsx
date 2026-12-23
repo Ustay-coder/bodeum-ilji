@@ -57,6 +57,7 @@ describe("찾기", () => {
     ["2302", ["가상바다"]],
     ["31215", ["가상구름"]],
     ["312151", []],
+    ["-", []],
   ])("%s(으)로 찾으면 %j", async (q, expected) => {
     await openRoster();
     await waitFor(() => expect(names()).toHaveLength(4));
