@@ -41,6 +41,7 @@
 npm install
 npm run tauri dev      # 개발 실행
 npm run typecheck      # 화면 타입 검사
+npm test               # 화면 테스트 (vitest)
 (cd src-tauri && cargo test)
 ```
 
