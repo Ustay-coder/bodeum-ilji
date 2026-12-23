@@ -1,7 +1,7 @@
 import { useCallback, useState, type RefObject } from "react";
 import type { AppStatus } from "../api";
 import type { NavPage } from "../components/Sidebar";
-import { initialLogsView, type LogsView } from "../screens/Logs";
+import { initialLogsView, type LogsView } from "../screens/logs/view";
 import { useAppStatus } from "./useAppStatus";
 import { useBackupAlert } from "./useBackupAlert";
 import { useLeaveGuard } from "./useLeaveGuard";

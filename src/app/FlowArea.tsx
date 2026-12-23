@@ -2,7 +2,7 @@
 import { api } from "../api";
 import { pickBackupFile, Restore } from "../screens/Backup";
 import { Import, type Registered } from "../screens/Import";
-import { initialLogsView } from "../screens/Logs";
+import { initialLogsView } from "../screens/logs/view";
 import { MedImport } from "../screens/MedImport";
 import { PrintPreview } from "../screens/Print";
 import { RecImport } from "../screens/RecImport";

@@ -4,7 +4,7 @@ import { api, daysLeft, expiringSoon, isAppError, ymd, type Medicine, type Medic
 import { Kbd, PENCIL } from "../components/Brand";
 import { ConfirmDialog, EmptyCard, SEARCH, SidePanel, useEsc, type ShowToast } from "../components/Ui";
 import { md } from "../time";
-import { Mark } from "./Logs";
+import { Mark } from "../components/Mark";
 import { Count, enterRows, fillGauges, flashCells, foldAway, landRow, pulseMarks, slideRows } from "./listMotion";
 import { reducedMotion } from "./onboarding/motion";
 

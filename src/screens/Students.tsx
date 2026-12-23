@@ -15,7 +15,7 @@ import {
 } from "../api";
 import { Kbd, PENCIL } from "../components/Brand";
 import { CHEV_D, CHEV_R, EmptyCard, ICON_FIND, ICON_PEOPLE, Modal, SEARCH, SidePanel, type ShowToast, useEsc, useProgressive } from "../components/Ui";
-import { Mark } from "./Logs";
+import { Mark } from "../components/Mark";
 import { md } from "../time";
 
 const GRADES = ["전체", "1학년", "2학년", "3학년", "4학년", "5학년", "6학년"];
