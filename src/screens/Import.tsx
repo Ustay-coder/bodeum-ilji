@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, currentSchoolYear, isAppError, seatLabel, type Field, type ImportPreview, type Mapping, type Opened } from "../api";
 import { Wordmark } from "../components/Brand";
+import { useLeave } from "../components/leave";
 import { Steps } from "../components/Steps";
 import { StepFrame } from "./record/Record";
 import { HOWTO_SCENE } from "./onboarding/howto";
@@ -51,6 +52,10 @@ export function Import(props: {
     }, LEAVE_MS);
   };
 
+  useLeave({
+    ask: () => (step > 0 ? { title: "명부 가져오기를 그만할까요?", sub: "아직 등록하지 않아서, 나가면 파일을 다시 올려야 해요." } : null),
+    out: () => api.importCancel().catch(() => undefined),
+  });
   async function close() {
     await api.importCancel().catch(() => undefined);
     props.onClose();
@@ -59,7 +64,7 @@ export function Import(props: {
   return (
     <div className={`rec onb ${leaving ? `leave-${leaving}` : ""}`} data-step={step}>
       <header className="rec-top">
-        <Wordmark fly={props.first} />
+        {props.first ? <Wordmark fly /> : <span />}
         <Steps label="명부 가져오기 단계" labels={LABELS} current={step} width={300} onGo={(i) => go(i)} />
         <div className="right">
           {props.first ? <span>{step + 1} / 3</span> : <button type="button" onClick={close}>닫기</button>}

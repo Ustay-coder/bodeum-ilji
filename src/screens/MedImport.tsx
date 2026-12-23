@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api, type MedField, type MedPlan, type SheetOpened } from "../api";
-import { Wordmark } from "../components/Brand";
+import { useLeave } from "../components/leave";
 import { Steps } from "../components/Steps";
 import { useCountUp } from "./onboarding/motion";
 import { play, snapshot, type Leaving } from "./record/motion";
@@ -41,6 +41,10 @@ export function MedImport(props: { onClose: () => void; onDone: (r: { created: n
     leaving.current = null;
     if (l && root.current) play(root.current, l);
   }, [step]);
+  useLeave({
+    ask: () => (step > 0 ? { title: "약품 가져오기를 그만할까요?", sub: "아직 가져오지 않아서, 나가면 파일을 다시 올려야 해요." } : null),
+    out: () => api.medImportCancel().catch(() => undefined),
+  });
   async function close() {
     await api.medImportCancel().catch(() => undefined);
     props.onClose();
@@ -57,7 +61,7 @@ export function MedImport(props: { onClose: () => void; onDone: (r: { created: n
   return (
     <div className="rec" ref={root}>
       <header className="rec-top">
-        <Wordmark />
+        <span />
         <Steps label="약품 가져오기 단계" labels={["파일", "열 확인", "가져오기"]} current={step} width={300} onGo={(i) => go(i)} />
         <div className="right">
           <button type="button" onClick={close}>
