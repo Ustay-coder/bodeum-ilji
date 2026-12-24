@@ -96,6 +96,12 @@ export type Transport = {
 export type TransportInput = Omit<Transport, "id" | "created_at" | "updated_at">;
 export const TRANSPORT_METHODS = ["119 구급차", "보호자", "교직원 차량", "기타"];
 
+/** 할 일 (v0.1.9 FR-L). due_on은 PC 날짜 "YYYY-MM-DD", done_at은 체크한 시각(안 했으면 null) */
+export type Todo = { id: number; due_on: string; title: string; memo: string; done_at: number | null; created_at: number; updated_at: number };
+export type TodoInput = Pick<Todo, "due_on" | "title" | "memo">;
+/** 한 번에 읽는 범위. 날짜는 양 끝 포함. done_since 뒤에 체크한 지난 할 일도 함께 온다 */
+export type TodoRange = { from: string; to: string; today: string; soon: string; done_since: number };
+
 /** 통계 (v0.5 FR-J05) */
 export type StatCount = { name: string; records: number; students: number };
 export type StatClass = { grade: number | null; class_no: number | null; records: number; students: number };
@@ -243,6 +249,13 @@ export const api = {
   drugSiteSet: (site: DrugSite) => invoke<MedSettings>("drug_site_set", { site }),
   /** PC의 기본 브라우저로 약품 정보 사이트에서 약품명을 찾는다 */
   drugInfoOpen: (name: string) => invoke<void>("drug_info_open", { name }),
+  todoList: (range: TodoRange) => invoke<Todo[]>("todo_list", { range }),
+  todoCreate: (input: TodoInput) => invoke<Todo>("todo_create", { input }),
+  todoUpdate: (id: number, input: TodoInput) => invoke<Todo>("todo_update", { id, input }),
+  todoSetDone: (id: number, done: boolean) => invoke<Todo>("todo_set_done", { id, done }),
+  todoDelete: (id: number) => invoke<void>("todo_delete", { id }),
+  /** 지운 할 일을 체크까지 그대로 다시 넣는다. id는 새로 받는다 */
+  todoRestore: (todo: Todo) => invoke<Todo>("todo_restore", { todo }),
   transportList: () => invoke<Transport[]>("transport_list"),
   transportCreate: (input: TransportInput) => invoke<Transport>("transport_create", { input }),
   transportUpdate: (id: number, input: TransportInput) => invoke<Transport>("transport_update", { id, input }),

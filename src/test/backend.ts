@@ -144,6 +144,7 @@ const DEFAULTS: Handlers = {
   }),
   rec_import_commit: () => ({ batch_id: 1, records: 4, students: 1, from: NOW - DAY, to: NOW }),
   import_batches: () => [],
+  todo_list: () => [],
   transport_list: () => [TRANSPORT],
   transport_create: () => TRANSPORT,
   trash_list: () => [],

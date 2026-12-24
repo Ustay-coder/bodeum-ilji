@@ -47,8 +47,8 @@ export function RecordFlow(props: {
   onSaved: (s: Saved) => void;
   /** 단계가 바뀔 때. ②부터 사이드바가 접힌다 (v0.1.6) */
   onStep: (step: number) => void;
-  /** 첫 화면 제목 위 한 줄에 쓴다 */
-  schoolName?: string | null;
+  /** 첫 화면 제목 위 한 줄 (학교 이름, 오늘 날짜) */
+  eyebrow?: React.ReactNode;
   /** 기록이 하나도 없을 때만: "전에 쓰던 상담 기록이 있나요? 엑셀에서 가져오기" */
   onImportRecords?: () => void;
   /** 학생 이력에서 "이 학생 새 상담": 학생을 채우고 ② 분류부터 */
@@ -246,7 +246,7 @@ export function RecordFlow(props: {
           onRestore={restore}
           onDraftClear={dropHeld}
           onImportRecords={props.onImportRecords}
-          eyebrow={<Eyebrow schoolName={props.schoolName} />}
+          eyebrow={props.eyebrow}
         />
       )}
       {step === 1 && (
@@ -323,17 +323,6 @@ export function RecordFlow(props: {
         />
       )}
     </div>
-  );
-}
-
-/** 첫 화면 제목 위: 학교 이름(설정에 적었을 때)과 오늘 날짜 */
-function Eyebrow(props: { schoolName?: string | null }) {
-  const today = new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" });
-  return (
-    <p className="eyebrow">
-      {props.schoolName && <b>{props.schoolName} 보건실</b>}
-      <span>{today}</span>
-    </p>
   );
 }
 

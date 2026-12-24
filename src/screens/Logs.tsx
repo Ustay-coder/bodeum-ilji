@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api, type RecordRow } from "../api";
 import { ExportDialog } from "../components/ExportDialog";
 import { RecordPanel } from "../components/RecordPanel";
-import type { ShowToast } from "../components/Ui";
+import { undoAction, type ShowToast } from "../components/Ui";
 import { useLookups } from "../useLookups";
 import { DayCards } from "./logs/DayCards";
 import { LogsBar } from "./logs/LogsBar";
@@ -20,7 +20,7 @@ const deletedToast = (r: RecordRow, onUndo: () => void): Parameters<ShowToast>[0
   title: `${r.student.name} 학생 기록을 휴지통으로 옮겼어요`,
   detail: "30일 동안은 설정 › 휴지통에서 되돌릴 수 있어요",
   ms: 6000,
-  action: { label: "되돌리기", keys: "Ctrl+Z", onClick: onUndo },
+  action: undoAction(onUndo),
 });
 
 /**

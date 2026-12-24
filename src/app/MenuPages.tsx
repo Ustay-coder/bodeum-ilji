@@ -10,6 +10,7 @@ import { ApprovalSettings, Settings } from "../screens/Settings";
 import { Stats } from "../screens/Stats";
 import { Students } from "../screens/Students";
 import { Help } from "../screens/Support";
+import { Todos } from "../screens/Todos";
 import { Transports } from "../screens/Transports";
 import { Trash } from "../screens/Trash";
 import type { HistoryScreen, MenuScreen, ScreenOf } from "./screens";
@@ -126,6 +127,8 @@ function SettingsPage({ app, status }: Omit<ScreenProps<MenuScreen>, "screen">) 
 export function MenuPage({ app, status, screen }: ScreenProps<MenuScreen>) {
   const { go, showToast } = app;
   switch (screen.kind) {
+    case "todos":
+      return <Todos todos={app.todos} />;
     case "logs":
       return <LogsPage app={app} status={status} />;
     case "students":
