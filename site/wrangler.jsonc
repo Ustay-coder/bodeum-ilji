@@ -5,11 +5,10 @@
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public" },
   "d1_databases": [
-    // database_id는 처음 배포할 때 `wrangler d1 create`가 알려 주는 값으로 바꾼다 (README)
     {
       "binding": "DB",
       "database_name": "bodeum-ilji-orders",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "95087710-7164-4d3e-bbda-a31f8ec79ffc",
       "migrations_dir": "migrations"
     }
   ],

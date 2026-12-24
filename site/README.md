@@ -19,9 +19,10 @@
 
 ## 처음 배포
 
-1. `npx wrangler login`
-2. `npx wrangler d1 create bodeum-ilji-orders`가 알려 주는 `database_id`를 `wrangler.jsonc`에 넣기
-3. `openssl rand -base64 24`로 만든 비밀번호를 `npx wrangler secret put ADMIN_PASSWORD`로 넣기. 로그인 횟수 제한이 없으니 짧은 비밀번호를 쓰지 않기
-4. `npm run deploy`
+D1 `bodeum-ilji-orders`는 만들어 두었습니다 (2026-12-24).
 
-그다음부터는 4번만 하면 됩니다.
+1. `npx wrangler login`
+2. `openssl rand -base64 24`로 만든 비밀번호를 `npx wrangler secret put ADMIN_PASSWORD`로 넣기. 로그인 횟수 제한이 없으니 짧은 비밀번호를 쓰지 않기
+3. `npm run deploy`
+
+그다음부터는 3번만 하면 됩니다.
