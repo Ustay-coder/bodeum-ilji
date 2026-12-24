@@ -31,6 +31,7 @@ const spanNote = (sp: Span) => (sp.kind === "year" ? "3월~다음 해 2월" : sp
 export function Stats(props: { toast: ShowToast }) {
   const cur = currentSchoolYear();
   const [years, setYears] = useState<number[]>([cur]);
+  const [yearsFailed, setYearsFailed] = useState(false);
   const [year, setYear] = useState(cur);
   const [span, setSpan] = useState<Span>({ kind: "year" });
   const [menu, setMenu] = useState<"year" | "month" | null>(null);
@@ -41,7 +42,7 @@ export function Stats(props: { toast: ShowToast }) {
     api
       .schoolYears()
       .then((ys) => setYears([...new Set([cur, ...ys.map((y) => y.school_year)])].sort((a, b) => b - a)))
-      .catch(() => undefined);
+      .catch(() => setYearsFailed(true));
   }, [cur]);
   useEffect(() => {
     const r = rangeOf(year, span);
@@ -103,6 +104,11 @@ export function Stats(props: { toast: ShowToast }) {
                       {y === cur && <span className="muted small">이번 학년도</span>}
                     </button>
                   ))}
+                  {yearsFailed && (
+                    <p className="err2" role="alert">
+                      지난 학년도를 불러오지 못했어요
+                    </p>
+                  )}
                 </div>
               </Menu>
             )}

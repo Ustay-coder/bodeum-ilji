@@ -115,7 +115,7 @@ function SettingsPage({ app, status }: Omit<ScreenProps<MenuScreen>, "screen">) 
       onApproval={() => go({ kind: "approval" })}
       onBackup={() => go({ kind: "backup" })}
       onHelp={() => go({ kind: "help" })}
-      onImportRecords={(hasBatches) => go(hasBatches ? { kind: "imports" } : { kind: "recimport", back: "settings" })}
+      onImportRecords={(mayHaveBatches) => go(mayHaveBatches ? { kind: "imports" } : { kind: "recimport", back: "settings" })}
       onMedChanged={app.medicines.setSettings}
       backupLine={backupLine(app.backup.status)}
       toast={app.showToast}

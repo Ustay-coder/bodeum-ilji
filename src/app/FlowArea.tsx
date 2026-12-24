@@ -29,7 +29,7 @@ type FlowProps<K extends FlowScreen["kind"]> = { app: AppModel; screen: ScreenOf
 
 function StartFlow({ app }: { app: AppModel }) {
   const restore = async () => {
-    const path = await pickBackupFile();
+    const path = await pickBackupFile((title) => app.showToast({ title, ms: 4000 }));
     if (path) app.go({ kind: "restore", path, mode: "first" });
   };
   return <Start onStart={() => app.go({ kind: "import", first: true })} onRestore={restore} />;

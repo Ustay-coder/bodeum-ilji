@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api, type BackupInfo, type BackupStatus } from "../api";
 import { Wordmark } from "../components/Brand";
 import { CHEV_R, type ShowToast } from "../components/Ui";
+import { pickPath } from "../pickPath";
 import { isToday, pad, whenText, ymd } from "../time";
 import { AutoBackupSection } from "./backup/AutoBackup";
 import { DaysChoice } from "./backup/DaysChoice";
@@ -91,7 +92,7 @@ export function BackupSettings(props: { status: BackupStatus | null; onBackup: (
       .catch(() => undefined);
   };
   async function pickAndRestore() {
-    const path = await pickBackupFile();
+    const path = await pickBackupFile((title) => toast({ title, ms: 4000 }));
     if (path) props.onRestore(path);
   }
   return (
@@ -160,9 +161,8 @@ export function BackupSettings(props: { status: BackupStatus | null; onBackup: (
   );
 }
 
-export async function pickBackupFile(): Promise<string | null> {
-  const path = await open({ multiple: false, directory: false, filters: [{ name: "보듬일지 백업", extensions: ["bdm"] }] }).catch(() => null);
-  return typeof path === "string" ? path : null;
+export function pickBackupFile(onFailed: (message: string) => void): Promise<string | null> {
+  return pickPath(() => open({ multiple: false, directory: false, filters: [{ name: "보듬일지 백업", extensions: ["bdm"] }] }), onFailed);
 }
 
 export type RestoreMode = "first" | "replace" | "broken";
@@ -257,7 +257,7 @@ export function Restore(props: {
             className="lnk"
             disabled={busy}
             onClick={async () => {
-              const p = await pickBackupFile();
+              const p = await pickBackupFile(setErr);
               if (p) setPath(p);
             }}
           >

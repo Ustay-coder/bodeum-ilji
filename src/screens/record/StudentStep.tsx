@@ -54,6 +54,7 @@ export function StudentStep(props: {
   const { form, patch } = props;
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Student[] | null>(null);
+  const [searchFailed, setSearchFailed] = useState(false);
   const [active, setActive] = useState(0);
   const [adding, setAdding] = useState(false);
   const draft = props.draft;
@@ -75,9 +76,15 @@ export function StudentStep(props: {
           .then((r) => {
             if (my !== seq.current) return;
             setHits(r);
+            setSearchFailed(false);
             setActive(0);
           })
-          .catch(() => my === seq.current && setHits([]));
+          .catch(() => {
+            if (my !== seq.current) return;
+            // 빈 목록으로 두면 명부에 없는 학생처럼 보여 같은 학생을 또 추가하게 된다
+            setHits(null);
+            setSearchFailed(true);
+          });
       },
       q ? 60 : 0,
     );
@@ -226,6 +233,11 @@ export function StudentStep(props: {
           )}
         </div>
       )}
+      {searchFailed && q.trim() !== "" && (
+        <p className="alert" role="alert">
+          학생을 찾는 중 문제가 생겼어요. 이름을 다시 적어 주세요.
+        </p>
+      )}
       {showEmpty && (
         <div className="results">
           <div className="empty">
@@ -271,17 +283,19 @@ function ClassPicker(props: { classes: ClassCount[]; chosen: Set<number>; onPick
   const inGrade = props.classes.filter((c) => c.grade === grade);
   const [classNo, setClassNo] = useState<number>(saved?.[1] ?? inGrade[0]?.class_no ?? 1);
   const [list, setList] = useState<Student[] | null>(null);
+  const [listFailed, setListFailed] = useState(false);
   const cur = inGrade.find((c) => c.class_no === classNo) ?? inGrade[0];
 
   useEffect(() => {
     if (!cur) return;
     let alive = true;
     setList(null);
+    setListFailed(false);
     localStorage.setItem(LAST_CLASS, JSON.stringify([cur.grade, cur.class_no]));
     api
       .classStudents(currentSchoolYear(), cur.grade, cur.class_no)
       .then((r) => alive && setList(r))
-      .catch(() => alive && setList([]));
+      .catch(() => alive && setListFailed(true));
     return () => {
       alive = false;
     };
@@ -329,6 +343,11 @@ function ClassPicker(props: { classes: ClassCount[]; chosen: Set<number>; onPick
         <div className="cmeta">
           {cur.grade}학년 {cur.class_no}반 · {cur.count}명 · 번호순
         </div>
+      )}
+      {listFailed && (
+        <p className="alert" role="alert">
+          이 반 학생을 불러오지 못했어요. 위에서 이름으로 찾아 주세요.
+        </p>
       )}
       <div className="cgrid" role="listbox" aria-label={cur ? `${cur.grade}학년 ${cur.class_no}반 학생` : "학생"} style={{ gridTemplateRows: `repeat(${rows}, 36px)` }}>
         {(list ?? []).map((st) => (
