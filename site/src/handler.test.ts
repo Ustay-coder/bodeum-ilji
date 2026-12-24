@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { CONFIG, PREVIEW_CONFIG } from "./config";
+import { PREVIEW_CONFIG } from "./config";
 import { handle, type Deps } from "./handler";
 import type { Order } from "./order";
 import type { OrderStore } from "./store";
@@ -127,8 +127,12 @@ describe("신청", () => {
     expect((await post("/orders", VALID, { "Content-Type": "text/plain" })).status).toBe(400);
   });
 
-  it("계좌와 사업자 정보를 넣기 전에는 신청을 받지 않는다", async () => {
-    deps.config = { ...CONFIG, account: null, business: null };
+  it.each([
+    ["계좌", { account: null }],
+    ["사업자 정보", { business: null }],
+    ["사업자 주소와 전화번호", { business: { ...PREVIEW_CONFIG.business!, address: null, phone: null } }],
+  ])("%s가 없으면 신청을 받지 않는다", async (_label, missing) => {
+    deps.config = { ...PREVIEW_CONFIG, ...missing };
     const home = await (await get("/")).text();
     expect(home).toContain("아직 신청을 받지 않아요");
     expect(home).not.toContain("<form");

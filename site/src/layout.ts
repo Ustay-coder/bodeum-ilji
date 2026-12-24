@@ -13,7 +13,7 @@ function businessInfo({ business }: SiteConfig): Html | null {
   if (!business) return null;
   return html`<p>
     ${business.name} · 대표 ${business.owner} · <span class="number">사업자등록번호 ${business.registrationNumber}</span><br />
-    ${business.address} · ${business.phone}<br />
+    ${[business.address, business.phone].filter(Boolean).join(" · ")}<br />
     통신판매업 ${business.mailOrder}
   </p>`;
 }

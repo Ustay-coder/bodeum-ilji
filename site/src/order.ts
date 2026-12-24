@@ -3,7 +3,8 @@ import type { Plan } from "./config";
 export const DOCUMENTS = {
   none: "필요 없음",
   cash: "현금영수증",
-  invoice: "견적서·세금계산서",
+  // 간이과세자는 작년 매출이 4,800만 원 미만이면 세금계산서를 낼 수 없어, 약속하지 않는다
+  quote: "견적서와 현금영수증(지출증빙용)",
 } as const;
 
 export const STATUSES = {

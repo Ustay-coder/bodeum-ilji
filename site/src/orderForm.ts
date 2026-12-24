@@ -78,7 +78,7 @@ function planField(config: SiteConfig, selected: string, error: string | undefin
         <strong>${formatWon(plan.amount)}</strong>
       </label>`,
     )}
-    <p class="hint">부가세가 포함된 금액이에요. 한 번만 내고, 자동으로 다시 결제되지 않아요.</p>
+    <p class="hint">표시된 금액만 내시면 돼요. 한 번만 내고, 자동으로 다시 결제되지 않아요.</p>
     ${error ? errorText("plan", error, error) : null}
   </fieldset>`;
 }
@@ -135,7 +135,7 @@ function guide(config: SiteConfig): Html {
 }
 
 export function isOpen(config: SiteConfig): boolean {
-  return config.account !== null && config.business !== null;
+  return Boolean(config.account && config.business?.address && config.business.phone);
 }
 
 export function homePage(config: SiteConfig, fields: OrderFields = EMPTY_FIELDS, errors: OrderErrors = {}): string {

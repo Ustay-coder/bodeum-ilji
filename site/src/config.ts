@@ -3,7 +3,7 @@
 export interface Plan {
   id: string;
   name: string;
-  /** 원, 부가세 포함 */
+  /** 원. 간이과세자라 부가세를 따로 받지 않는다 */
   amount: number;
   note: string;
 }
@@ -19,8 +19,9 @@ export interface Business {
   name: string;
   owner: string;
   registrationNumber: string;
-  address: string;
-  phone: string;
+  /** 아직 정하지 않았으면 null. 하나라도 비면 신청을 받지 않는다 */
+  address: string | null;
+  phone: string | null;
   /** 신고 번호, 또는 "신고 면제(간이과세자)"처럼 신고하지 않은 까닭 */
   mailOrder: string;
 }
@@ -42,8 +43,15 @@ export const CONFIG: SiteConfig = {
     { id: "personal", name: "개인 구매", amount: 150_000, note: "선생님이 직접 내실 때" },
     { id: "school", name: "학교 구매", amount: 300_000, note: "학교 예산으로 내실 때" },
   ],
-  account: null,
-  business: null,
+  account: { bank: "토스뱅크", number: "1002-8797-3716", holder: "김지안(올림)" },
+  business: {
+    name: "올림",
+    owner: "김지안",
+    registrationNumber: "596-59-00737",
+    address: null,
+    phone: null,
+    mailOrder: "신고 면제(간이과세자)",
+  },
   email: "developerolim@gmail.com",
   kakaoUrl: "https://pf.kakao.com/_xlqxkDX",
   downloadUrl: "https://github.com/Ustay-coder/bodeum-ilji-releases/releases/latest",
