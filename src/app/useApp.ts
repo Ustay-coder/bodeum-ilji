@@ -12,6 +12,7 @@ import { useOnboarding } from "./useOnboarding";
 import { useShortcuts } from "./useShortcuts";
 import { useSidebarFold } from "./useSidebarFold";
 import { useToast } from "./useToast";
+import { useTodos } from "./useTodos";
 import { useUpdateCheck } from "./useUpdateCheck";
 
 /** 오른쪽에 연 기록. 고친 직후면 바뀐 칸을 강조한다 */
@@ -53,6 +54,7 @@ export function useApp(stage: RefObject<HTMLElement | null>) {
     sidebar: useSidebarFold(screen, stage),
     backup,
     medicines: useMedicines(storageReady, screen),
+    todos: useTodos(storageReady, screen, toasts.showToast),
     logs: { view: logsView, setView: setLogsView, open: logsOpen, setOpen: setLogsOpen },
     history: { open: historyOpen, setOpen: setHistoryOpen },
   };

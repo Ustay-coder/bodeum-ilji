@@ -22,13 +22,17 @@ function OpenFailed({ app, error, version }: { app: AppModel; error: OpenError; 
 
 function AppSidebar({ app }: { app: AppModel }) {
   const { screen, sidebar } = app;
+  const { near } = app.medicines.expiry;
   return (
     <Sidebar
       current={menuOf(screen)}
       folded={sidebar.folded}
       onToggle={sidebar.toggleFold}
       onGo={app.leave.navigate}
-      medBadge={app.medicines.expiry.near}
+      badges={{
+        todos: { count: app.todos.left, label: `오늘 할 일 ${app.todos.left}개` },
+        medicines: { count: near, label: `유통기한이 가까운 약품 ${near}가지` },
+      }}
       intro={screen.kind === "record" && !!screen.intro && !!app.ready}
     />
   );

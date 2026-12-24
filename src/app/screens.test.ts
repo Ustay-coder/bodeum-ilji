@@ -18,6 +18,7 @@ describe("menuOf", () => {
     [{ kind: "edit", id: 1, back: { kind: "history", studentId: 1, from: "students" } }, "students"],
     [history, "students"],
     [{ kind: "stats" }, "stats"],
+    [{ kind: "todos" }, "todos"],
     [{ kind: "trash" }, "settings"],
   ])("%o은 %s 메뉴에 있다", (screen, menu) => {
     expect(menuOf(screen)).toBe(menu);

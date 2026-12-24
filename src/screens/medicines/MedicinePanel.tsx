@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { api, type Medicine } from "../../api";
-import { Kbd } from "../../components/Brand";
-import { PanelHead } from "../../components/PanelHead";
+import { PanelFoot, PanelHead } from "../../components/PanelHead";
 import { ConfirmDialog, SidePanel, type ShowToast } from "../../components/Ui";
 import { md } from "../../time";
 import { saveError, toDraft, toInput, type MedicineDraft } from "./draft";
@@ -70,19 +69,12 @@ export function MedicinePanel(
       onClose={onClose}
       escActive={!confirming}
       foot={
-        <>
-          {med && (
-            <button type="button" className="lnk danger" style={{ marginRight: "auto" }} onClick={() => setConfirming(true)}>
-              약품 지우기
-            </button>
-          )}
-          <button type="button" className="b2 sm" onClick={onClose}>
-            취소
-          </button>
-          <button type="button" className="b1 sm" disabled={edit.busy} onClick={save}>
-            저장 <Kbd light>Ctrl+Enter</Kbd>
-          </button>
-        </>
+        <PanelFoot
+          remove={med ? { label: "약품 지우기", onClick: () => setConfirming(true) } : undefined}
+          busy={edit.busy}
+          onClose={onClose}
+          onSave={save}
+        />
       }
     >
       <PanelHead name={title} meta={med ? `마지막 고침 ${md(med.updated_at)}` : "약품명만 꼭 넣어 주세요"} onClose={onClose} />

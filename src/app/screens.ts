@@ -15,6 +15,7 @@ export type HistoryScreen = { kind: "history"; studentId: number; from: "logs" |
  * 다른 화면으로 가면 화면과 함께 잊힌다.
  */
 export type MenuScreen =
+  | { kind: "todos" }
   | { kind: "logs" }
   /** year: 명부를 막 가져왔으면 그 학년도로 연다 */
   | { kind: "students"; year?: number }
@@ -51,6 +52,7 @@ export type ScreenOf<K extends Screen["kind"]> = Extract<Screen, { kind: K }>;
 
 /** 표로 두어, 메뉴 화면을 더하고 여기에 빠뜨리면 타입 검사가 잡는다 */
 const MENU_KINDS: Record<MenuScreen["kind"], true> = {
+  todos: true,
   logs: true,
   students: true,
   medicines: true,
@@ -114,6 +116,7 @@ export function menuOf(screen: Screen): NavPage {
       return menuOf(screen.back);
     case "history":
       return screen.from;
+    case "todos":
     case "logs":
     case "students":
     case "medicines":

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Kbd } from "./Brand";
 
-export type Page = "logs" | "students" | "medicines" | "transports" | "stats" | "settings";
+export type Page = "todos" | "logs" | "students" | "medicines" | "transports" | "stats" | "settings";
 
 /**
  * 메뉴로 가는 화면의 본문 틀. 왼쪽 메뉴는 Sidebar가 그린다 (v0.1.6).

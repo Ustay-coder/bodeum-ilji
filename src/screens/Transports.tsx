@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, isAppError, seatShort, TRANSPORT_METHODS, type Student, type Transport, type TransportInput } from "../api";
-import { Kbd, PENCIL } from "../components/Brand";
-import { PanelHead } from "../components/PanelHead";
+import { PENCIL } from "../components/Brand";
+import { PanelFoot, PanelHead } from "../components/PanelHead";
 import { ConfirmDialog, DOWNLOAD, EmptyCard, SidePanel, useEsc, type ShowToast } from "../components/Ui";
 import { saveXlsx } from "../saveXlsx";
 import { hm, md, pad } from "../time";
@@ -321,19 +321,12 @@ function TransportPanel(props: {
       onClose={props.onClose}
       escActive={!confirm}
       foot={
-        <>
-          {t && (
-            <button type="button" className="lnk danger" style={{ marginRight: "auto" }} onClick={() => setConfirm(true)}>
-              기록 지우기
-            </button>
-          )}
-          <button type="button" className="b2 sm" onClick={props.onClose}>
-            취소
-          </button>
-          <button type="button" className="b1 sm" disabled={busy} onClick={() => void saveIt()}>
-            저장 <Kbd light>Ctrl+Enter</Kbd>
-          </button>
-        </>
+        <PanelFoot
+          remove={t ? { label: "기록 지우기", onClick: () => setConfirm(true) } : undefined}
+          busy={busy}
+          onClose={props.onClose}
+          onSave={() => void saveIt()}
+        />
       }
     >
       {/* 머리: 누구의 어떤 후송인지. 패널 이름("후송 기록 고치기")은 되풀이하지 않는다 */}
