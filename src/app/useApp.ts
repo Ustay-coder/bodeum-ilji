@@ -3,6 +3,7 @@ import type { AppStatus } from "../api";
 import type { NavPage } from "../components/Sidebar";
 import { initialLogsView, type LogsView } from "../screens/logs/view";
 import { useAppStatus } from "./useAppStatus";
+import { useAutoBackup } from "./useAutoBackup";
 import { useBackupAlert } from "./useBackupAlert";
 import { useLeaveGuard } from "./useLeaveGuard";
 import { useMedicines } from "./useMedicines";
@@ -37,6 +38,8 @@ export function useApp(stage: RefObject<HTMLElement | null>) {
     if (to === "new") newRecord();
     else openPage(to);
   };
+  const backup = useBackupAlert(storageReady, screen);
+  useAutoBackup(storageReady, backup.reload);
   const leave = useLeaveGuard(openMenu, toasts.showToast);
   useShortcuts(nav, toasts.toast, toasts.closeToast);
 
@@ -48,7 +51,7 @@ export function useApp(stage: RefObject<HTMLElement | null>) {
     ...useUpdateCheck(),
     leave,
     sidebar: useSidebarFold(screen, stage),
-    backup: useBackupAlert(storageReady, screen),
+    backup,
     medicines: useMedicines(storageReady, screen),
     logs: { view: logsView, setView: setLogsView, open: logsOpen, setOpen: setLogsOpen },
     history: { open: historyOpen, setOpen: setHistoryOpen },

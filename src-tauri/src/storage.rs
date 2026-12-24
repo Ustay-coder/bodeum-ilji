@@ -43,6 +43,11 @@ pub fn open_or_create(dir: &Path, wrap: &dyn KeyWrap) -> Result<Connection, Open
     }
 }
 
+/// 이미 열려 있는 기록에 연결을 하나 더 연다 (자동 백업이 화면을 막지 않고 읽을 때). 새로 만들지 않는다.
+pub fn open_another(dir: &Path, wrap: &dyn KeyWrap) -> Result<Connection, OpenError> {
+    open_existing(&paths(dir), wrap)
+}
+
 fn open_existing(p: &Paths, wrap: &dyn KeyWrap) -> Result<Connection, OpenError> {
     let blob = fs::read(&p.key).map_err(|_| OpenError::Storage)?;
     let raw = wrap.unwrap(&blob)?;

@@ -8,6 +8,7 @@ use tauri::State;
 
 use crate::AppDb;
 use crate::app_error::{AppError, AppResult};
+use crate::auto_backup;
 use crate::backup;
 use crate::export::{self, PrintRows};
 use crate::logbook::{self, Filter, History, RecordEdit, RosterRow, SearchResult, YearCount};
@@ -30,7 +31,10 @@ pub struct ImportState(pub Mutex<Option<Session>>);
 #[derive(Default)]
 pub struct MedImportState(pub Mutex<Option<medicines::MedSession>>);
 
-fn with_db<T>(db: &AppDb, f: impl FnOnce(&mut Connection) -> AppResult<T>) -> AppResult<T> {
+pub(crate) fn with_db<T>(
+    db: &AppDb,
+    f: impl FnOnce(&mut Connection) -> AppResult<T>,
+) -> AppResult<T> {
     let mut guard = db.conn.lock().map_err(|_| AppError::Storage)?;
     let conn = guard.as_mut().ok_or(AppError::NotReady)?;
     f(conn)
@@ -560,7 +564,7 @@ pub fn med_import_cancel(imp: State<'_, MedImportState>) -> AppResult<()> {
 
 // ---- 자료 백업·복원 (UI-11, FR-F). 비밀번호 없음 (12-19 김지안) ----
 
-fn data_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
+pub(crate) fn data_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
     use tauri::Manager;
     app.path()
         .app_local_data_dir()
@@ -590,6 +594,11 @@ pub fn backup_place_of(app: tauri::AppHandle, dir: String) -> AppResult<backup::
     Ok(backup::place_of(&dir, &data_dir(&app)?))
 }
 
+/// 파일 이름에 넣어도 되는 날짜 "2026-12-18"인지
+pub(crate) fn valid_date(date: &str) -> bool {
+    date.len() <= 10 && date.chars().all(|c| c.is_ascii_digit() || c == '-')
+}
+
 /// `date`는 화면이 정한 오늘 날짜 "2026-12-18" (파일 이름에만 씀)
 #[tauri::command]
 pub fn backup_run(
@@ -599,7 +608,7 @@ pub fn backup_run(
     date: String,
 ) -> AppResult<backup::BackupInfo> {
     let dir = PathBuf::from(dir);
-    if !dir.is_dir() || !date.chars().all(|c| c.is_ascii_digit() || c == '-') || date.len() > 10 {
+    if !dir.is_dir() || !valid_date(&date) {
         return Err(AppError::FileUnwritable);
     }
     let path = backup::file_path(&dir, &date);
@@ -626,6 +635,7 @@ pub fn restore_inspect(path: String) -> AppResult<backup::BackupInfo> {
 pub fn restore_apply(
     app: tauri::AppHandle,
     db: State<'_, AppDb>,
+    gate: State<'_, auto_backup::Gate>,
     path: String,
     stamp: String,
 ) -> AppResult<backup::BackupInfo> {
@@ -633,6 +643,8 @@ pub fn restore_apply(
         return Err(AppError::Validation { field: "stamp" });
     }
     let dir = data_dir(&app)?;
+    // 자동 백업이 기록 파일을 열고 있으면 Windows에서 파일을 바꿔 끼울 수 없다. 끝날 때까지 기다린다
+    let _no_auto_backup = gate.0.lock().map_err(|_| AppError::Storage)?;
     let mut guard = db.conn.lock().map_err(|_| AppError::Storage)?;
     let mut open_error = db.open_error.lock().map_err(|_| AppError::Storage)?;
     let Some(conn) = guard.take() else {

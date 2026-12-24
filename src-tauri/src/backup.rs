@@ -1,6 +1,6 @@
 //! 자료 백업·복원 (PRD v0.4 FR-F, UI-11). 설정 › 자료 백업에서 하고, 처음 화면에서도 복원할 수 있다.
 //!
-//! 백업 파일(.bdm)은 DB 전체를 SQLCipher로 내보낸 것이다. 비밀번호는 받지 않는다(12-19 김지안
+//! 백업 파일(.bdm)은 DB 전체를 SQLCipher로 내보낸 것이다. 비밀번호는 받지 않는다(12-19, 12-23 김지안
 //! "당장은 필요 없을 것 같아"). 그래서 아래 BACKUP_KEY는 비밀이 아니다. 엑셀이나 일반 DB 도구로
 //! 바로 열리지 않게 할 뿐이고, 파일을 가진 사람은 보듬일지로 열 수 있다. 화면에서도 그렇게 알리고
 //! "USB는 잠글 수 있는 곳에 보관"을 안내한다. 다른 PC에서도 복원되어야 해서 DPAPI 키는 쓰지 않는다.
@@ -15,6 +15,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 
 use crate::app_error::{AppError, AppResult};
+use crate::auto_backup;
 use crate::db::open_encrypted;
 use crate::error::OpenError;
 use crate::schema::{LATEST_VERSION, user_version};
@@ -25,10 +26,10 @@ use crate::storage;
 /// 백업 파일 키. 비밀이 아니다 (위 설명).
 const BACKUP_KEY: &str = "x'6b9f2c0e51d84a37b2e6f09c3d1a7e58c4b0927f6e13d5a8b9c2f40e7d6a1b35'";
 pub const EXT: &str = "bdm";
-const LAST: &str = "backup_last";
+pub(crate) const LAST: &str = "backup_last";
 const EVERY: &str = "backup_every_days";
 const SNOOZE: &str = "backup_snooze_until";
-const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+pub(crate) const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// 백업 한 번의 정보. 설정 › 자료 백업의 "최근 백업"과 복원 화면에 나온다
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +53,8 @@ pub struct BackupStatus {
     pub due: bool,
     /// 마지막 백업 뒤 지난 날 (없으면 None)
     pub days_since: Option<i64>,
+    /// 자동 백업을 켜 두었는지 (배너 문구가 달라진다)
+    pub auto_on: bool,
 }
 
 /// 백업 창의 저장할 곳
@@ -130,12 +133,16 @@ pub fn status(conn: &Connection, now: i64) -> AppResult<BackupStatus> {
     let snoozed = settings::get(conn, SNOOZE)?
         .and_then(|v| v.parse::<i64>().ok())
         .is_some_and(|until| now < until);
-    let due = every > 0 && !snoozed && since.is_some_and(|t| now - t >= every * DAY_MS);
+    // 자동 백업을 켰으면 그 주기가 지나고도 하루 동안 못 했을 때만 알린다. 저절로 될 일을 미리 알리지 않는다
+    let auto = auto_backup::load(conn)?.filter(|a| a.on);
+    let wait = auto.as_ref().map_or(every, |a| every.max(a.every_days + 1));
+    let due = every > 0 && !snoozed && since.is_some_and(|t| now - t >= wait * DAY_MS);
     Ok(BackupStatus {
         days_since: last.as_ref().map(|b| (now - b.at).max(0) / DAY_MS),
         last,
         every_days: every,
         due,
+        auto_on: auto.is_some(),
     })
 }
 
@@ -146,7 +153,11 @@ pub fn snooze(conn: &Connection, now: i64) -> AppResult<()> {
 
 /// 파일 이름 "보듬일지_백업_2026-12-18.bdm". 같은 이름이 있으면 "_2", "_3"을 붙인다 (덮어쓰지 않음)
 pub fn file_path(dir: &Path, date: &str) -> PathBuf {
-    let base = format!("보듬일지_백업_{date}");
+    free_path(dir, &format!("보듬일지_백업_{date}"))
+}
+
+/// 아직 없는 "<base>.bdm" 자리. 있으면 "_2", "_3"을 붙인다
+pub(crate) fn free_path(dir: &Path, base: &str) -> PathBuf {
     let mut p = dir.join(format!("{base}.{EXT}"));
     let mut i = 2;
     while p.exists() {
@@ -178,50 +189,57 @@ pub fn write(conn: &Connection, path: &Path, place: &str, now: i64) -> AppResult
         .to_string();
     let tmp = path.with_extension(format!("{EXT}.tmp"));
     let _ = fs::remove_file(&tmp);
-    let (records, students, medicines) = counts(conn, "main")?;
-    let info = BackupInfo {
-        file_name,
-        place: place.to_string(),
-        at: now,
-        records,
-        students,
-        medicines,
-    };
-    let json = serde_json::to_string(&info).map_err(|_| AppError::Storage)?;
 
-    let result = (|| -> AppResult<()> {
+    let result = (|| -> AppResult<(BackupInfo, String)> {
         touch(&tmp)?;
         conn.execute_batch(&format!(
             "ATTACH DATABASE {} AS bk KEY \"{BACKUP_KEY}\";",
             q(&tmp)?
         ))
         .map_err(|_| AppError::FileUnwritable)?;
-        let done = (|| -> AppResult<()> {
+        // 한 트랜잭션으로 읽어야 자동 백업 중에 기록을 저장해도 백업 파일은 한 시점의 내용이 된다
+        let done = (|| -> AppResult<(BackupInfo, String)> {
+            conn.execute_batch("BEGIN;")?;
             conn.query_row("SELECT sqlcipher_export('bk')", [], |_| Ok(()))?;
             conn.execute_batch(&format!(
                 "PRAGMA bk.user_version = {};",
                 user_version(conn)?
             ))?;
+            let (records, students, medicines) = counts(conn, "bk")?;
+            let info = BackupInfo {
+                file_name,
+                place: place.to_string(),
+                at: now,
+                records,
+                students,
+                medicines,
+            };
+            let json = serde_json::to_string(&info).map_err(|_| AppError::Storage)?;
             // 복원하면 "최근 백업"이 이 백업이 되도록 파일 안에도 적어 둔다
             conn.execute(
                 "INSERT INTO bk.app_setting (key, value) VALUES (?1, ?2)
                  ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (LAST, &json),
             )?;
-            conn.execute("DELETE FROM bk.app_setting WHERE key = ?1", [SNOOZE])?;
-            Ok(())
+            // 자동 백업 설정은 이 PC 것이라 다른 PC로 따라가지 않게 뺀다
+            conn.execute(
+                "DELETE FROM bk.app_setting WHERE key IN (?1, ?2)",
+                [SNOOZE, auto_backup::KEY],
+            )?;
+            conn.execute_batch("COMMIT;")?;
+            Ok((info, json))
         })();
+        if done.is_err() && !conn.is_autocommit() {
+            let _ = conn.execute_batch("ROLLBACK;");
+        }
         conn.execute_batch("DETACH DATABASE bk;")
             .map_err(|_| AppError::FileUnwritable)?;
         done
     })();
-    if let Err(e) = result {
+    let (info, json) = result.map_err(|e| {
         let _ = fs::remove_file(&tmp);
-        return Err(match e {
-            AppError::Storage => AppError::FileUnwritable,
-            e => e,
-        });
-    }
+        map_save(e)
+    })?;
     fs::rename(&tmp, path).map_err(|_| {
         let _ = fs::remove_file(&tmp);
         AppError::FileUnwritable
@@ -288,13 +306,15 @@ pub fn restore(
         Ok(i) => i,
         Err(e) => return (Err(e), Ok(conn)),
     };
+    // 자동 백업은 이 PC의 설정이라 복원한 뒤에도 그대로 둔다 (백업 파일에는 들어 있지 않다)
+    let auto = settings::get(&conn, auto_backup::KEY).ok().flatten();
     let p = storage::paths(dir);
     let fresh = dir.join("counseling.restore.db");
-    let keep = dir.join(format!("복원 전_{stamp}.{EXT}"));
+    let keep = free_path(dir, &format!("복원 전_{stamp}"));
 
     // 1) 지금 기록을 데이터 폴더에 한 번 더 백업 2) 백업 파일을 앱 키로 새 DB 파일에 옮김
     let prepared = (|| -> AppResult<()> {
-        write(&conn, &file_path_exact(&keep), "이 PC · 복원 전", now)?;
+        write(&conn, &keep, "이 PC · 복원 전", now)?;
         for f in [
             fresh.clone(),
             with_suffix(&fresh, "-wal"),
@@ -342,7 +362,12 @@ pub fn restore(
         let _ = fs::remove_file(with_suffix(&p.db, s));
     }
     match storage::open_or_create(dir, wrap) {
-        Ok(c) => (Ok(info), Ok(c)),
+        Ok(c) => {
+            if let Some(auto) = auto {
+                let _ = settings::set(&c, auto_backup::KEY, &auto);
+            }
+            (Ok(info), Ok(c))
+        }
         Err(_) => {
             // 새 DB를 못 열면 원래 파일로 되돌린다
             let _ = fs::remove_file(&p.db);
@@ -452,22 +477,6 @@ fn map_save(e: AppError) -> AppError {
     }
 }
 
-fn file_path_exact(p: &Path) -> PathBuf {
-    let dir = p.parent().unwrap_or(Path::new("."));
-    if !p.exists() {
-        return p.to_path_buf();
-    }
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("복원 전");
-    let mut i = 2;
-    loop {
-        let c = dir.join(format!("{stem}_{i}.{EXT}"));
-        if !c.exists() {
-            return c;
-        }
-        i += 1;
-    }
-}
-
 fn with_suffix(p: &Path, s: &str) -> PathBuf {
     let mut o = p.as_os_str().to_owned();
     o.push(s);
@@ -498,6 +507,21 @@ pub fn same_disk(a: &Path, b: &Path) -> bool {
         let _ = (a, b);
         false
     }
+}
+
+/// 드라이브 글자가 바뀐 폴더가 있을 만한 자리: 꽂힌 다른 드라이브의 같은 경로
+pub(crate) fn same_path_on_other_drives(dir: &Path, data_dir: &Path) -> Vec<PathBuf> {
+    drives::list(data_dir)
+        .iter()
+        .filter_map(|p| swap_root(dir.to_str()?, &p.dir))
+        .collect()
+}
+
+/// "E:\\보건실", "F:\\" → "F:\\보건실"
+fn swap_root(dir: &str, root: &str) -> Option<PathBuf> {
+    let (drive, rest) = dir.split_once(":\\")?;
+    let moved = (drive.len() == 1).then(|| format!("{root}{rest}"))?;
+    (moved != dir).then(|| PathBuf::from(moved))
 }
 
 /// 백업 창의 저장할 곳: 꽂힌 USB·외장 디스크(권장)를 먼저, 그다음 이 PC 문서 폴더
@@ -638,12 +662,12 @@ mod drives {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::students::{self, StudentInput};
     use zeroize::Zeroizing;
 
-    struct FakeWrap;
+    pub(crate) struct FakeWrap;
     impl KeyWrap for FakeWrap {
         fn wrap(&self, plain: &[u8]) -> Result<Vec<u8>, OpenError> {
             Ok(plain.iter().map(|b| b ^ 0x5a).collect())
@@ -653,7 +677,7 @@ mod tests {
         }
     }
 
-    fn add(conn: &Connection, name: &str) -> i64 {
+    pub(crate) fn add(conn: &Connection, name: &str) -> i64 {
         students::create(
             conn,
             &StudentInput {
@@ -765,6 +789,16 @@ mod tests {
         fs::remove_file(storage::paths(d.path()).key).unwrap();
         let (_, conn) = restore_unopened(&bk, d.path(), &FakeWrap, "s2").unwrap();
         write(&conn, &file_path(usb.path(), "2026-12-22"), "USB", 4000).unwrap();
+    }
+
+    #[test]
+    fn a_folder_is_looked_for_under_another_drive_letter() {
+        assert_eq!(
+            swap_root("E:\\보건실\\백업", "F:\\"),
+            Some(PathBuf::from("F:\\보건실\\백업"))
+        );
+        assert_eq!(swap_root("E:\\보건실", "E:\\"), None);
+        assert_eq!(swap_root("/mnt/usb", "F:\\"), None);
     }
 
     fn backup_with_one_student(usb: &Path) -> PathBuf {

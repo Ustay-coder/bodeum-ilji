@@ -88,3 +88,9 @@ export const rangeLabel = (r: Range) => {
 };
 export const rangeShort = (r: Range) => `${md(r.from)} ~ ${md(r.to - 1)}`;
 export const daysBetween = (r: Range) => Math.round((r.to - r.from) / 86_400_000);
+
+/** "12월 16일 오후 4:12" / "오늘 오후 3:20" */
+export const whenText = (ms: number) => {
+  const d = new Date(ms);
+  return `${isToday(ms) ? "오늘" : `${d.getMonth() + 1}월 ${d.getDate()}일`} ${ampm(ms)}`;
+};

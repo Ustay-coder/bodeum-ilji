@@ -267,6 +267,12 @@ export const api = {
   backupPlaceOf: (dir: string) => invoke<BackupPlace>("backup_place_of", { dir }),
   backupRun: (dir: string, place: string, date: string) => invoke<BackupInfo>("backup_run", { dir, place, date }),
   backupEverySet: (days: number) => invoke<void>("backup_every_set", { days }),
+  autoBackupStatus: () => invoke<AutoBackupStatus | null>("auto_backup_status"),
+  autoBackupOn: (dir: string, place: string, days: number) => invoke<void>("auto_backup_on", { dir, place, days }),
+  autoBackupEverySet: (days: number) => invoke<void>("auto_backup_every_set", { days }),
+  autoBackupOff: () => invoke<void>("auto_backup_off"),
+  /** 때가 됐으면 저장한다. 할 일이 없거나 저장할 곳이 보이지 않으면 null */
+  autoBackupRun: (date: string) => invoke<BackupInfo | null>("auto_backup_run", { date }),
   backupSnooze: () => invoke<void>("backup_snooze"),
   supportInfo: () => invoke<SupportInfo>("support_info"),
   /** PC의 메일 앱이나 브라우저를 연다 */
@@ -305,7 +311,9 @@ export type ImportBatch = { id: number; file_name: string; record_count: number;
 
 /** 백업 한 번 (FR-F). 비밀번호 없음 */
 export type BackupInfo = { file_name: string; place: string; at: number; records: number; students: number; medicines: number };
-export type BackupStatus = { last: BackupInfo | null; every_days: number; due: boolean; days_since: number | null };
+export type BackupStatus = { last: BackupInfo | null; every_days: number; due: boolean; days_since: number | null; auto_on: boolean };
+/** 켜 둔 자동 백업. connected: 저장할 폴더가 지금 보이는지. failed: 마지막 시도에서 저장하지 못했는지 */
+export type AutoBackupStatus = { place: string; every_days: number; last_at: number | null; connected: boolean; failed: boolean };
 export type BackupPlace = { dir: string; name: string; free: number | null; removable: boolean; same_disk: boolean };
 
 /** PC 날짜 "YYYY-MM-DD" */

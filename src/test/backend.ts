@@ -69,7 +69,7 @@ export const STATUS: AppStatus = {
   open_error: null,
 };
 export const BACKUP: BackupInfo = { file_name: "가상.bdm", place: "USB", at: NOW, records: 12, students: 3, medicines: 0 };
-export const NO_BACKUP_DUE: BackupStatus = { last: null, every_days: 7, due: false, days_since: null };
+export const NO_BACKUP_DUE: BackupStatus = { last: null, every_days: 7, due: false, days_since: null, auto_on: false };
 const TRANSPORT: Transport = {
   id: 5,
   occurred_at: NOW,
@@ -102,6 +102,8 @@ const DEFAULTS: Handlers = {
   backup_status: () => NO_BACKUP_DUE,
   backup_places: () => [{ dir: "E:/", name: "USB", free: 1e10, removable: true, same_disk: false }],
   backup_run: () => BACKUP,
+  auto_backup_status: () => null,
+  auto_backup_run: () => null,
   restore_inspect: () => BACKUP,
   restore_apply: () => BACKUP,
   med_settings_get: () => MED_SETTINGS,
