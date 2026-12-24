@@ -1,0 +1,17 @@
+{
+  "name": "bodeum-ilji-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "types": "wrangler types --include-runtime=false",
+    "typecheck": "tsc --noEmit",
+    "predev": "wrangler d1 migrations apply bodeum-ilji-orders --local",
+    "dev": "wrangler dev --var PREVIEW:1 --var ADMIN_PASSWORD:preview",
+    "deploy": "wrangler d1 migrations apply bodeum-ilji-orders --remote && wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "typescript": "~6.0.3",
+    "wrangler": "^4.177.0"
+  }
+}
