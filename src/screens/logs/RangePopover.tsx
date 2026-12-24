@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Kbd } from "../../components/Brand";
+import { MonthCalendar } from "../../components/MonthCalendar";
 import { useEsc } from "../../components/Ui";
-import { addDays, daysBetween, monthRange, parseYmd, schoolYearRange, termRange, WD, ymd, type Range } from "../../time";
-import { dayClass, monthCells, monthStart, pickDay, type DayRange, type Picking } from "./calendar";
+import { addDays, daysBetween, monthRange, parseYmd, schoolYearRange, termRange, ymd, type Range } from "../../time";
+import { dayClass, monthStart, pickDay, type DayRange, type Picking } from "./calendar";
 
 /** 자주 쓰는 기간. 누를 때의 날짜로 계산한다 */
 const QUICK: [string, () => Range][] = [
@@ -30,48 +31,6 @@ function DateField(props: { label: string; active: boolean; value: number; onFoc
         }}
       />
     </label>
-  );
-}
-
-function Calendar(props: { month: number; onMonth: (month: number) => void; range: DayRange; onPick: (day: number) => void }) {
-  const { month, range } = props;
-  const shown = new Date(month);
-  return (
-    <div className="cal">
-      <div className="cal-head">
-        <button type="button" aria-label="이전 달" onClick={() => props.onMonth(monthStart(month, -1))}>
-          ‹
-        </button>
-        <span>
-          {shown.getFullYear()}년 {shown.getMonth() + 1}월
-        </span>
-        <button type="button" aria-label="다음 달" onClick={() => props.onMonth(monthStart(month, 1))}>
-          ›
-        </button>
-      </div>
-      <div className="cal-grid">
-        {WD.map((w, i) => (
-          <span key={w} className={`wd ${i === 0 || i === 6 ? "we" : ""}`}>
-            {w}
-          </span>
-        ))}
-        {monthCells(month).map((day, i) =>
-          day === null ? (
-            <span key={`e${i}`} />
-          ) : (
-            <button
-              key={day}
-              type="button"
-              className={dayClass(day, range)}
-              aria-pressed={day === range.from || day === range.to}
-              onClick={() => props.onPick(day)}
-            >
-              <span>{new Date(day).getDate()}</span>
-            </button>
-          ),
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -116,7 +75,12 @@ export function RangePopover(props: { value: Range; onApply: (r: Range) => void;
           <span className="tilde">~</span>
           <DateField label="끝" active={picking === "to"} value={range.to} onFocus={() => setPicking("to")} onChange={(to) => setRange((r) => ({ ...r, to }))} />
         </div>
-        <Calendar month={month} onMonth={setMonth} range={range} onPick={pick} />
+        <MonthCalendar
+          month={month}
+          onMonth={setMonth}
+          onPick={pick}
+          look={(day) => ({ className: dayClass(day, range), pressed: day === range.from || day === range.to })}
+        />
         <div className="pop-foot">
           <span className="muted small">{valid ? `${daysBetween(toRange(range))}일 동안` : "끝 날짜가 시작보다 빨라요"}</span>
           <button type="button" className="b1 sm" disabled={!valid} onClick={apply}>

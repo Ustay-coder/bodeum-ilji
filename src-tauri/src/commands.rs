@@ -21,6 +21,7 @@ use crate::search;
 use crate::settings::{self, Approval, MedSettings};
 use crate::stats::{self, Stats};
 use crate::students::{self, Status, Student, StudentInput};
+use crate::todos::{self, Todo, TodoInput, TodoRange};
 use crate::transports::{self, Transport, TransportInput};
 
 /// 열어 둔 명부 엑셀 (② 열 맞추기 ~ ③ 등록 사이)
@@ -455,6 +456,36 @@ pub(crate) fn open_in_browser(url: &str) -> AppResult<()> {
         c
     };
     cmd.spawn().map(|_| ()).map_err(|_| AppError::Storage)
+}
+
+#[tauri::command]
+pub fn todo_list(db: State<'_, AppDb>, range: TodoRange) -> AppResult<Vec<Todo>> {
+    with_db(&db, |c| todos::list(c, &range))
+}
+
+#[tauri::command]
+pub fn todo_create(db: State<'_, AppDb>, input: TodoInput) -> AppResult<Todo> {
+    with_db(&db, |c| todos::create(c, &input))
+}
+
+#[tauri::command]
+pub fn todo_update(db: State<'_, AppDb>, id: i64, input: TodoInput) -> AppResult<Todo> {
+    with_db(&db, |c| todos::update(c, id, &input))
+}
+
+#[tauri::command]
+pub fn todo_set_done(db: State<'_, AppDb>, id: i64, done: bool) -> AppResult<Todo> {
+    with_db(&db, |c| todos::set_done(c, id, done))
+}
+
+#[tauri::command]
+pub fn todo_delete(db: State<'_, AppDb>, id: i64) -> AppResult<()> {
+    with_db(&db, |c| todos::delete(c, id))
+}
+
+#[tauri::command]
+pub fn todo_restore(db: State<'_, AppDb>, todo: Todo) -> AppResult<Todo> {
+    with_db(&db, |c| todos::restore(c, &todo))
 }
 
 #[tauri::command]

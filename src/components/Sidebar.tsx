@@ -8,6 +8,12 @@ const PEN_ICON = (
     <path d="M13.5 6.5l4 4" />
   </svg>
 );
+const TODO_ICON = (
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="4" y="5" width="16" height="15" rx="3" />
+    <path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5" />
+  </svg>
+);
 const LIST_ICON = (
   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <rect x="4" y="4" width="16" height="16" rx="3" />
@@ -59,9 +65,20 @@ const TOGGLE_ICON = (
 );
 
 export type NavPage = "new" | Page;
+/** 메뉴 오른쪽에 붙는 숫자. label은 무엇의 수인지 ("오늘 할 일 2개") */
+export type NavBadge = { count: number; label: string };
+
+function Badge({ count, label }: NavBadge) {
+  return (
+    <span className="badge" title={label} aria-label={label}>
+      {count}
+    </span>
+  );
+}
 
 const ITEMS: { page: NavPage; label: string; icon: ReactNode; color: string }[] = [
   { page: "new", label: "새 상담", icon: PEN_ICON, color: "#5548a8" },
+  { page: "todos", label: "할 일", icon: TODO_ICON, color: "#0f7c86" },
   { page: "logs", label: "일지 목록", icon: LIST_ICON, color: "#2b6cb0" },
   { page: "students", label: "학생 명부", icon: PEOPLE_ICON, color: "#b03a78" },
   { page: "medicines", label: "약품 현황", icon: MED_ICON, color: "#23774a" },
@@ -79,8 +96,8 @@ export function Sidebar(props: {
   folded: boolean;
   onToggle: () => void;
   onGo: (p: NavPage) => void;
-  /** 유통기한이 가까운(지난) 약품 수 (v0.5 FR-J02) */
-  medBadge?: number;
+  /** 메뉴별 숫자. 0이면 보이지 않는다 */
+  badges?: Partial<Record<NavPage, NavBadge>>;
   /** 온보딩을 막 마쳤을 때: 준비 완료 막이 걷힌 뒤 들어온다 */
   intro?: boolean;
 }) {
@@ -124,24 +141,23 @@ export function Sidebar(props: {
             </span>
           </button>
         </div>
-        {ITEMS.map((it) => (
-          <button
-            key={it.page}
-            type="button"
-            className={`nav ${it.page === "settings" ? "bottom" : ""}`}
-            style={{ "--ic": it.color } as CSSProperties}
-            aria-current={props.current === it.page ? "page" : undefined}
-            onClick={() => props.onGo(it.page)}
-          >
-            {it.icon}
-            <span className="lbl">{it.label}</span>
-            {it.page === "medicines" && !!props.medBadge && (
-              <span key={props.medBadge} className="badge" title={`유통기한이 가까운 약품 ${props.medBadge}가지`} aria-label={`유통기한이 가까운 약품 ${props.medBadge}가지`}>
-                {props.medBadge}
-              </span>
-            )}
-          </button>
-        ))}
+        {ITEMS.map((it) => {
+          const badge = props.badges?.[it.page];
+          return (
+            <button
+              key={it.page}
+              type="button"
+              className={`nav ${it.page === "settings" ? "bottom" : ""}`}
+              style={{ "--ic": it.color } as CSSProperties}
+              aria-current={props.current === it.page ? "page" : undefined}
+              onClick={() => props.onGo(it.page)}
+            >
+              {it.icon}
+              <span className="lbl">{it.label}</span>
+              {!!badge?.count && <Badge key={badge.count} {...badge} />}
+            </button>
+          );
+        })}
       </nav>
     </div>
   );

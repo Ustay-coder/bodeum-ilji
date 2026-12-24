@@ -1,5 +1,5 @@
 import { api } from "./api";
-import type { ShowToast } from "./components/Ui";
+import { undoAction, type ShowToast } from "./components/Ui";
 
 /** 지운 기록을 휴지통으로 옮겼다고 알리고, 되돌리기를 준다. 되돌리지 못하면 지워진 채로 있다고 알린다 */
 export function toastDeleted(props: { title: string; recordId: number; toast: ShowToast; onRestored: () => void }): void {
@@ -13,6 +13,6 @@ export function toastDeleted(props: { title: string; recordId: number; toast: Sh
     title,
     detail: "30일 동안은 설정 › 휴지통에서 되돌릴 수 있어요",
     ms: 6000,
-    action: { label: "되돌리기", keys: "Ctrl+Z", onClick: undo },
+    action: undoAction(undo),
   });
 }

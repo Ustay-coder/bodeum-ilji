@@ -36,3 +36,7 @@ src-tauri/gen/schemas
 *.pfx
 *.p12
 .env*
+
+# 입금 페이지 로컬 실행
+.wrangler
+.dev.vars*

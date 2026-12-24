@@ -8,6 +8,7 @@ import { PrintPreview } from "../screens/Print";
 import { RecImport } from "../screens/RecImport";
 import { TransportFlow } from "../screens/TransportFlow";
 import { Start } from "../screens/onboarding/Start";
+import { Eyebrow } from "../screens/record/Eyebrow";
 import { RecordFlow } from "../screens/record/Record";
 import { RecordEdit } from "../screens/record/RecordEdit";
 import { addDays, startOfDay } from "../time";
@@ -92,7 +93,13 @@ function NewRecordFlow({ app, status, screen }: ScreenProps<ScreenOf<"record">>)
         app.openSavedLogs(saved.recordIds);
       }}
       onStep={app.sidebar.onRecordStep}
-      schoolName={status.school_name}
+      eyebrow={
+        <Eyebrow
+          schoolName={status.school_name}
+          todosLeft={app.todos.left}
+          onTodos={() => app.leave.navigate("todos")}
+        />
+      }
       onImportRecords={status.has_records ? undefined : () => app.go({ kind: "recimport", back: "record" })}
     />
   );

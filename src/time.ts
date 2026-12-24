@@ -25,16 +25,15 @@ export const ampm = (ms: number) => {
   const h = d.getHours();
   return `${h < 12 ? "오전" : "오후"} ${h % 12 === 0 ? 12 : h % 12}:${pad(d.getMinutes())}`;
 };
+/** 12월 18일 */
+export const monthDay = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+};
 /** 12월 18일 금요일 */
-export const dayTitle = (ms: number) => {
-  const d = new Date(ms);
-  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일`;
-};
+export const dayTitle = (ms: number) => `${monthDay(ms)} ${WD[new Date(ms).getDay()]}요일`;
 /** 12월 18일 (금) */
-export const dayShort = (ms: number) => {
-  const d = new Date(ms);
-  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
-};
+export const dayShort = (ms: number) => `${monthDay(ms)} (${WD[new Date(ms).getDay()]})`;
 /** 12. 18. */
 export const md = (ms: number) => {
   const d = new Date(ms);
@@ -84,13 +83,10 @@ export const rangeLabel = (r: Range) => {
   if (a.getFullYear() !== b.getFullYear())
     return `${a.getFullYear()}년 ${a.getMonth() + 1}월 ${a.getDate()}일 ~ ${b.getFullYear()}년 ${b.getMonth() + 1}월 ${b.getDate()}일`;
   if (a.getMonth() === b.getMonth()) return `${a.getMonth() + 1}월 ${a.getDate()}일 ~ ${b.getDate()}일`;
-  return `${a.getMonth() + 1}월 ${a.getDate()}일 ~ ${b.getMonth() + 1}월 ${b.getDate()}일`;
+  return `${monthDay(r.from)} ~ ${monthDay(r.to - 1)}`;
 };
 export const rangeShort = (r: Range) => `${md(r.from)} ~ ${md(r.to - 1)}`;
 export const daysBetween = (r: Range) => Math.round((r.to - r.from) / 86_400_000);
 
 /** "12월 16일 오후 4:12" / "오늘 오후 3:20" */
-export const whenText = (ms: number) => {
-  const d = new Date(ms);
-  return `${isToday(ms) ? "오늘" : `${d.getMonth() + 1}월 ${d.getDate()}일`} ${ampm(ms)}`;
-};
+export const whenText = (ms: number) => `${isToday(ms) ? "오늘" : monthDay(ms)} ${ampm(ms)}`;

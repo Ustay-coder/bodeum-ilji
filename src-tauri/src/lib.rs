@@ -33,6 +33,7 @@ pub mod stats;
 pub mod storage;
 pub mod students;
 pub mod support;
+pub mod todos;
 pub mod transports;
 #[cfg(desktop)]
 pub mod update;
@@ -218,6 +219,12 @@ pub fn run() {
             commands::med_expiry_snooze,
             commands::drug_site_set,
             commands::drug_info_open,
+            commands::todo_list,
+            commands::todo_create,
+            commands::todo_update,
+            commands::todo_set_done,
+            commands::todo_delete,
+            commands::todo_restore,
             commands::transport_list,
             commands::transport_create,
             commands::transport_update,

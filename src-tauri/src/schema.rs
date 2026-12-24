@@ -115,7 +115,7 @@ CREATE INDEX IF NOT EXISTS idx_record_action_action
 "#;
 
 /// 버전 순서대로의 마이그레이션. 한번 배포한 항목은 고치지 않고 뒤에 추가만 한다.
-const MIGRATIONS: &[fn(&Connection) -> rusqlite::Result<()>] = &[v1, v2, v3, v4];
+const MIGRATIONS: &[fn(&Connection) -> rusqlite::Result<()>] = &[v1, v2, v3, v4, v5];
 
 /// v2 (12-19 김지안: 이름만으로 등록): 학년·반·번호·성별을 비워도 되게 student를 다시 만든다.
 /// SQLite는 NOT NULL을 풀 수 없어 새 표로 옮긴다. 상담 기록의 학생 참조(id)는 그대로다.
@@ -217,6 +217,24 @@ CREATE INDEX idx_transport_time ON transport(occurred_at);
 
 fn v4(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(V4)
+}
+
+/// v5 (v0.1.9 FR-L): 할 일. due_on은 PC 날짜 "YYYY-MM-DD"라 문자열 비교가 곧 날짜 비교다.
+const V5: &str = r#"
+CREATE TABLE todo (
+  id INTEGER PRIMARY KEY,
+  due_on TEXT NOT NULL CHECK (length(due_on) = 10),
+  title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 100),
+  memo TEXT NOT NULL DEFAULT '' CHECK (length(memo) <= 500),
+  done_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_todo_due ON todo(due_on);
+"#;
+
+fn v5(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(V5)
 }
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -394,6 +412,32 @@ mod tests {
             })
             .unwrap();
         assert_eq!(fk_problems, 0);
+    }
+
+    #[test]
+    fn v4_database_gets_todos_and_keeps_its_records() {
+        // v0.1.4~v0.1.8이 만든 DB
+        let mut c = Connection::open_in_memory().unwrap();
+        for step in [v1, v2, v3, v4] {
+            step(&c).unwrap();
+        }
+        c.pragma_update(None, "user_version", 4).unwrap();
+        let sid = add_student(&c, 2, 3, 15).unwrap();
+        c.execute(
+            "INSERT INTO transport (occurred_at, student_id, student_name, created_at, updated_at) VALUES (0, ?1, '가상', 0, 0)",
+            [sid],
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        assert_eq!(user_version(&c).unwrap(), LATEST_VERSION);
+        let count = |table: &str| -> i64 {
+            c.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(
+            (count("student"), count("transport"), count("todo")),
+            (1, 1, 0)
+        );
     }
 
     #[test]

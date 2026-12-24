@@ -5,6 +5,8 @@ import { clearPanelGhosts, leavePanel } from "../screens/listMotion";
 import { Kbd } from "./Brand";
 
 export type ToastAction = { label: string; keys?: string; onClick: () => void };
+/** 지운 뒤 알림에 붙는 되돌리기. Ctrl+Z는 useShortcuts가 듣는다 */
+export const undoAction = (onClick: () => void): ToastAction => ({ label: "되돌리기", keys: "Ctrl+Z", onClick });
 /** steps: 저장 알림이면 체크 아래 기록 단계 수만큼 점이 차례로 채워진다 */
 export type ToastMsg = { title: string; detail?: ReactNode; ms: number; action?: ToastAction; steps?: number };
 export type ShowToast = (t: ToastMsg) => void;
