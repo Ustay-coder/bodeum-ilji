@@ -47,9 +47,10 @@ export function PrintPreview(props: { job: PrintJob; schoolName: string | null; 
   const [appr, setAppr] = useState<Approval | null>(null);
   useEsc(props.onClose);
 
-  // 결재란 (FR-E05): 처음 설치하면 켜져 있음. 못 읽으면 빼고 인쇄
+  const [apprFailed, setApprFailed] = useState(false);
+  // 결재란 (FR-E05): 처음 설치하면 켜져 있음. 못 읽으면 결재란이 빠진다고 알리고, 인쇄는 할 수 있게 둔다
   useEffect(() => {
-    api.approvalGet().then(setAppr).catch(() => setAppr(null));
+    api.approvalGet().then(setAppr).catch(() => setApprFailed(true));
   }, []);
 
   useEffect(() => {
@@ -105,6 +106,11 @@ export function PrintPreview(props: { job: PrintJob; schoolName: string | null; 
         {error && (
           <p className="alert" role="alert">
             기록을 불러오지 못했어요. 닫고 다시 해 주세요.
+          </p>
+        )}
+        {apprFailed && (
+          <p className="alert" role="alert">
+            결재란 설정을 읽지 못해서 결재란 없이 인쇄돼요. 닫고 다시 열어 주세요.
           </p>
         )}
         {truncated && (

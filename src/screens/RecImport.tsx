@@ -241,13 +241,17 @@ function RecConfirm(props: {
 /** 설정 › 기존 기록 가져오기: 가져온 묶음 목록과 되돌리기, 새 파일 가져오기 */
 export function ImportBatches(props: { onImport: () => void; onChanged: () => void; toast: ShowToast }) {
   const [list, setList] = useState<ImportBatch[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [undo, setUndo] = useState<ImportBatch | null>(null);
   const [busy, setBusy] = useState(false);
   const load = () =>
     api
       .importBatches()
-      .then(setList)
-      .catch(() => setList([]));
+      .then((batches) => {
+        setList(batches);
+        setLoadFailed(false);
+      })
+      .catch(() => setLoadFailed(true));
   useEffect(() => {
     void load();
   }, []);
@@ -263,6 +267,11 @@ export function ImportBatches(props: { onImport: () => void; onChanged: () => vo
           파일 가져오기
         </button>
       </div>
+      {loadFailed && (
+        <p className="alert" role="alert">
+          가져온 기록 목록을 불러오지 못했어요. 다른 화면에 갔다가 다시 열어 주세요.
+        </p>
+      )}
       {list && list.length === 0 && (
         <EmptyCard icon={ICON_XL} title="아직 가져온 기록이 없어요" sub="한 줄에 상담 한 건인 엑셀·csv 파일이면 돼요">
           <button type="button" className="b1 sm" onClick={props.onImport}>

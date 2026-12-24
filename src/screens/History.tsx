@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, seatLabel, statusLabel, studentMeta, type History as H, type RecordRow } from "../api";
 import { RecordPanel } from "../components/RecordPanel";
-import { CHEV_R, EmptyCard, ICON_PEN, Tags, undoAction, type ShowToast } from "../components/Ui";
+import { CHEV_R, EmptyCard, ICON_PEN, Tags, type ShowToast } from "../components/Ui";
 import { WD, ampm } from "../time";
+import { toastDeleted } from "../toastDeleted";
 import { Count, foldAway, foldBack } from "./listMotion";
 
 /**
@@ -61,17 +62,14 @@ export function History(props: {
       props.setOpen(null);
       // 지운 줄이 제자리에서 접힌 뒤 다시 읽는다
       foldAway(listRef.current?.querySelector<HTMLElement>(`.hrow[data-id="${r.id}"]`), () => setReload((n) => n + 1));
-      props.toast({
+      toastDeleted({
         title: "기록을 휴지통으로 옮겼어요",
-        detail: "30일 동안은 설정 › 휴지통에서 되돌릴 수 있어요",
-        ms: 6000,
-        action: undoAction(
-          () =>
-            void api.recordRestore(r.id).then(() => {
-              restored.current = r.id;
-              setReload((n) => n + 1);
-            }),
-        ),
+        recordId: r.id,
+        toast: props.toast,
+        onRestored: () => {
+          restored.current = r.id;
+          setReload((n) => n + 1);
+        },
       });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

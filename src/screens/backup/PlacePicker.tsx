@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type BackupPlace } from "../../api";
+import { pickPath } from "../../pickPath";
 
 const WARN = (
   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B4541F" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", marginTop: 2 }}>
@@ -39,8 +40,8 @@ export function usePlaces() {
   }, []);
 
   async function pickFolder() {
-    const dir = await open({ directory: true, multiple: false, title: "백업 파일을 저장할 폴더" }).catch(() => null);
-    if (typeof dir !== "string") return;
+    const dir = await pickPath(() => open({ directory: true, multiple: false, title: "백업 파일을 저장할 폴더" }), setError);
+    if (!dir) return;
     try {
       const picked = await api.backupPlaceOf(dir);
       const others = (places ?? []).filter((p) => p.dir !== picked.dir);

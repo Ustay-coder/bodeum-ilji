@@ -14,19 +14,24 @@ function InfoRow(props: { label: string; value: string }) {
   );
 }
 
+function pastYearText({ past, pastFailed }: PastStudent): string {
+  if (past) return `${past.school_year}학년도 ${seatLabel(past)}`.trim();
+  return pastFailed ? "불러오지 못했어요" : "이어진 학생 없음";
+}
+
 /** 지난 학년도 줄. 이어진 학생도, 이을 만한 학생도 없으면 보이지 않는다 */
 function PastYearRow({ student, pastStudent }: { student: Student; pastStudent: PastStudent }) {
-  const { past, links, reload } = pastStudent;
+  const { past, pastFailed, links, reload } = pastStudent;
   const [relinking, setRelinking] = useState(false);
   useEffect(() => setRelinking(false), [student]);
   const canRelink = links !== null && links.options.length > 0;
-  if (!past && !canRelink) return null;
+  if (!past && !pastFailed && !canRelink) return null;
   return (
     <>
       <div className={`drow ${relinking ? "open" : ""}`}>
         <span className="dl">지난 학년도</span>
         <span className="dv lrow">
-          <span className={past ? "" : "none"}>{past ? `${past.school_year}학년도 ${seatLabel(past)}`.trim() : "이어진 학생 없음"}</span>
+          <span className={past ? "" : "none"}>{pastYearText(pastStudent)}</span>
           {!relinking && canRelink && (
             <button type="button" className="tbtn" onClick={() => setRelinking(true)}>
               바꾸기

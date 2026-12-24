@@ -16,7 +16,7 @@ export function Settings(props: {
   onApproval: () => void;
   onBackup: () => void;
   onHelp: () => void;
-  onImportRecords: (hasBatches: boolean) => void;
+  onImportRecords: (mayHaveBatches: boolean) => void;
   backupLine: string;
   toast: ShowToast;
   onMedChanged: (m: MedSettings) => void;
@@ -48,6 +48,8 @@ export function Settings(props: {
       {CHEV_R}
     </button>
   );
+  // 가져온 적이 없다고 확인됐을 때만 바로 가져오기로 간다. 모르면 이력 화면이 다시 읽고, 못 읽으면 알린다
+  const mayHaveBatches = batches !== 0;
   const inUse = (n: number | null) => (n === null ? "" : `${n}개 사용 중`);
 
   return (
@@ -169,7 +171,7 @@ export function Settings(props: {
         </h2>
         <div className="day2">
           {row("자료 백업", "외장하드나 USB에 저장하고, 백업 파일로 되살려요", props.backupLine, props.onBackup)}
-          {row("기존 기록 가져오기", "전에 쓰던 엑셀 상담 기록을 옮겨 와요", batches ? `${batches}번 가져옴` : "", () => props.onImportRecords(!!batches))}
+          {row("기존 기록 가져오기", "전에 쓰던 엑셀 상담 기록을 옮겨 와요", batches ? `${batches}번 가져옴` : "", () => props.onImportRecords(mayHaveBatches))}
           {row("휴지통", "지운 기록을 30일 동안 보관해요", trash === null ? "" : trash === 0 ? "비어 있음" : `${trash}건`, props.onTrash)}
         </div>
       </section>
