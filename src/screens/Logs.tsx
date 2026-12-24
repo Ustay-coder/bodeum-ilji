@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { api, type RecordRow } from "../api";
+import type { RecordRow } from "../api";
 import { ExportDialog } from "../components/ExportDialog";
 import { RecordPanel } from "../components/RecordPanel";
 import type { ShowToast } from "../components/Ui";
+import { toastDeleted } from "../toastDeleted";
 import { useLookups } from "../useLookups";
 import { DayCards } from "./logs/DayCards";
 import { LogsBar } from "./logs/LogsBar";
@@ -15,13 +16,6 @@ import { NO_PICKS, printJobOf, type LogsView } from "./logs/view";
 import type { PrintJob } from "./Print";
 
 type OpenRecord = { id: number; changed?: string[] };
-
-const deletedToast = (r: RecordRow, onUndo: () => void): Parameters<ShowToast>[0] => ({
-  title: `${r.student.name} 학생 기록을 휴지통으로 옮겼어요`,
-  detail: "30일 동안은 설정 › 휴지통에서 되돌릴 수 있어요",
-  ms: 6000,
-  action: { label: "되돌리기", keys: "Ctrl+Z", onClick: onUndo },
-});
 
 /**
  * UI-05 일지 목록: 기간 탭 + 검색·필터 한 칸, 건수 요약 한 줄, 날짜별 카드.
@@ -55,16 +49,19 @@ export function Logs(props: {
     setKeyword("");
     change({ keyword: "", ...NO_PICKS });
   };
-  const undoDelete = (id: number) =>
-    void api.recordRestore(id).then(() => {
-      motion.expectBack(id);
-      reload();
-    });
   const onDeleted = (r: RecordRow) => {
     setOpen(null);
     // 지운 줄이 제자리에서 접힌 뒤 다시 읽는다
     motion.fold(r.id, reload);
-    props.toast(deletedToast(r, () => undoDelete(r.id)));
+    toastDeleted({
+      title: `${r.student.name} 학생 기록을 휴지통으로 옮겼어요`,
+      recordId: r.id,
+      toast: props.toast,
+      onRestored: () => {
+        motion.expectBack(r.id);
+        reload();
+      },
+    });
   };
 
   return (

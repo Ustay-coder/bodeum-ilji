@@ -110,6 +110,30 @@ describe("못 읽은 값", () => {
   });
 });
 
+describe("지운 기록을 되돌리지 못하면 휴지통에 남았다고 알린다", () => {
+  const deleteAndUndo = async (row: string) => {
+    await waitFor(() => clickOn(row));
+    await press(/삭제/);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "삭제" }));
+    await press(/되돌리기/);
+    await toast("기록을 되돌리지 못했어요");
+  };
+
+  it("일지 목록에서", async () => {
+    await openApp({ record_restore: failing });
+    openMenu("일지 목록");
+    await deleteAndUndo(".lr");
+  });
+
+  it("학생 상담 이력에서", async () => {
+    await openApp({ record_restore: failing });
+    openMenu("학생 명부");
+    fireEvent.click(await button(/가상하늘/));
+    await press(/상담 이력 보기/);
+    await deleteAndUndo(".hrow");
+  });
+});
+
 describe("12~2월 명부 등록", () => {
   afterEach(() => vi.useRealTimers());
 
