@@ -100,14 +100,29 @@ export function RecordFlow(props: {
     heldRef.current = d;
     setHeldState(d);
   }, []);
-  const draftRead = useRef<Promise<void> | null>(null);
-  useEffect(() => {
-    draftRead.current ??= api.draftGet().then(setHeld).catch(() => undefined);
+  // 쓰다 만 상담이 있는지 읽었으면 true. 못 읽으면 다음에 부를 때 다시 읽는다
+  const draftRead = useRef<Promise<boolean> | null>(null);
+  const readDraft = useCallback((): Promise<boolean> => {
+    draftRead.current ??= api
+      .draftGet()
+      .then((d) => {
+        setHeld(d);
+        return true;
+      })
+      .catch(() => {
+        draftRead.current = null;
+        return false;
+      });
+    return draftRead.current;
   }, [setHeld]);
+  useEffect(() => {
+    void readDraft();
+  }, [readDraft]);
 
   const saving = useRef<Promise<void>>(Promise.resolve());
   const flush = useCallback(async () => {
-    await draftRead.current;
+    // 쓰다 만 상담이 있는지 모르면 덮어쓸 수 있어서 저장하지 않는다. dirty가 남아 나갈 때 저장 못 했다고 알린다
+    if (!(await readDraft())) return saving.current;
     const { form: f, step: s } = latest.current;
     if (heldRef.current || !dirty.current || f.students.length === 0) return saving.current;
     dirty.current = false;
@@ -129,7 +144,7 @@ export function RecordFlow(props: {
         dirty.current = true;
       });
     return saving.current;
-  }, []);
+  }, [readDraft]);
 
   // 메뉴나 로고로 나가면 쓰던 내용을 임시 저장하고 나간다
   useLeave({
@@ -184,6 +199,9 @@ export function RecordFlow(props: {
 
   async function save(occurredAt: number): Promise<string | null> {
     const f = form;
+    // 상담을 저장하면 임시 저장이 지워진다. 못 읽었던 쓰다 만 상담이 이제 보이면 먼저 정하게 한다
+    await readDraft();
+    if (heldRef.current) return "쓰던 상담이 있어요. 이어 쓸지 지울지 먼저 골라 주세요.";
     try {
       const out = await api.recordCreate({
         student_ids: f.students.map((s) => s.id),

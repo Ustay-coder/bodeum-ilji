@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { isAppError, type Column } from "../api";
+import { pickPath } from "../pickPath";
 import { useCountUp } from "./onboarding/motion";
 import { StepFrame } from "./record/Record";
 
@@ -102,10 +103,9 @@ export function FileStep(props: {
   }, []);
 
   async function pick() {
-    const path = await open({ multiple: false, directory: false, filters: [{ name: "엑셀", extensions: props.csv ? ["xlsx", "xls", "xlsm", "csv"] : ["xlsx", "xls", "xlsm"] }] }).catch(
-      () => null,
-    );
-    if (typeof path === "string") await load(path);
+    const extensions = props.csv ? ["xlsx", "xls", "xlsm", "csv"] : ["xlsx", "xls", "xlsm"];
+    const path = await pickPath(() => open({ multiple: false, directory: false, filters: [{ name: "엑셀", extensions }] }), setError);
+    if (path) await load(path);
   }
 
   return (

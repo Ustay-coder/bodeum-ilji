@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { OpenError } from "../api";
 import { pickBackupFile } from "./Backup";
 import { SupportContacts } from "./Support";
@@ -17,6 +18,7 @@ const RESTORABLE = new Set<OpenError>(["DB_OTHER_ACCOUNT", "KEY_MISSING", "DB_MI
 
 export function OpenErrorScreen(props: { error: OpenError; version: string; onRestore: (path: string) => void }) {
   const restorable = RESTORABLE.has(props.error);
+  const [pickError, setPickError] = useState<string | null>(null);
   return (
     <main className="openerr">
       <div className="head2">
@@ -32,12 +34,17 @@ export function OpenErrorScreen(props: { error: OpenError; version: string; onRe
             className="b1 sm"
             autoFocus
             onClick={async () => {
-              const path = await pickBackupFile();
+              const path = await pickBackupFile(setPickError);
               if (path) props.onRestore(path);
             }}
           >
             백업 파일 고르기
           </button>
+          {pickError && (
+            <p className="err2" role="alert">
+              {pickError}
+            </p>
+          )}
         </section>
       )}
       <section className="setgroup" aria-labelledby="oe-s">

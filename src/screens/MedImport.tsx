@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api, type MedField, type MedPlan, type SheetOpened } from "../api";
+import { pickPath } from "../pickPath";
 import { useLeave } from "../components/leave";
 import { Steps } from "../components/Steps";
 import { useCountUp } from "./onboarding/motion";
@@ -50,7 +51,7 @@ export function MedImport(props: { onClose: () => void; onDone: (r: { created: n
     props.onClose();
   }
   async function template() {
-    const path = await save({ defaultPath: "약품_서식.xlsx", filters: [{ name: "엑셀", extensions: ["xlsx"] }] }).catch(() => null);
+    const path = await pickPath(() => save({ defaultPath: "약품_서식.xlsx", filters: [{ name: "엑셀", extensions: ["xlsx"] }] }), setTplMsg);
     if (!path) return;
     api
       .medicineTemplate(path)

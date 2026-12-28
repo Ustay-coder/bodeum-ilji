@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, currentSchoolYear, isAppError, seatLabel, type Field, type ImportPreview, type Mapping, type Opened } from "../api";
+import { pickPath } from "../pickPath";
 import { Wordmark } from "../components/Brand";
 import { useLeave } from "../components/leave";
 import { Steps } from "../components/Steps";
@@ -193,12 +194,11 @@ function UploadStep(props: {
   }, []);
 
   async function pick() {
-    const path = await open({
-      multiple: false,
-      directory: false,
-      filters: [{ name: "명부 엑셀", extensions: ["xlsx", "xls", "xlsm"] }],
-    }).catch(() => null);
-    if (typeof path === "string") await load(path);
+    const path = await pickPath(
+      () => open({ multiple: false, directory: false, filters: [{ name: "명부 엑셀", extensions: ["xlsx", "xls", "xlsm"] }] }),
+      setError,
+    );
+    if (path) await load(path);
   }
 
   return (
@@ -411,6 +411,12 @@ function ConfirmStep(props: {
   // 기본: 이번 학년도 명부가 이미 있으면 새 학년도, 없으면(처음 설치) 이번 학년도
   const askYear = useMemo(() => [12, 1, 2].includes(new Date().getMonth() + 1), []);
   const [year, setYear] = useState(base);
+  // 명부가 있는지 모르면 어느 학년도가 맞는지 짐작할 수 없다. 직접 고를 때까지 등록을 막는다
+  const [mustPickYear, setMustPickYear] = useState(false);
+  const pickYear = (picked: number) => {
+    setYear(picked);
+    setMustPickYear(false);
+  };
   useEffect(() => {
     if (!askYear) return;
     api
@@ -418,7 +424,7 @@ function ConfirmStep(props: {
       .then((ys) => {
         if (ys.some((y) => y.school_year === base && y.enrolled + y.inactive > 0)) setYear(base + 1);
       })
-      .catch(() => undefined);
+      .catch(() => setMustPickYear(true));
   }, [askYear, base]);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [picks, setPicks] = useState<Record<number, number | null>>({});
@@ -441,7 +447,7 @@ function ConfirmStep(props: {
 
   const ask = preview?.ask ?? [];
   const unpicked = ask.filter((a) => !(a.key in picks)).length;
-  const ready = count > 0 && unpicked === 0 && !busy;
+  const ready = count > 0 && unpicked === 0 && !mustPickYear && !busy;
   const latest = useRef<() => void>(() => undefined);
   latest.current = () => void register();
 
@@ -495,6 +501,10 @@ function ConfirmStep(props: {
           <span className="err2" role="alert">
             {error}
           </span>
+        ) : mustPickYear ? (
+          <span className="err2" role="alert">
+            등록된 명부를 확인하지 못했어요. 학년도를 직접 골라 주세요
+          </span>
         ) : unpicked > 0 ? (
           <span className="muted small">같은 학생을 {unpicked}명 더 골라 주세요</span>
         ) : undefined
@@ -505,10 +515,10 @@ function ConfirmStep(props: {
           <div className="yearq">
             <span>새 학년도 명부인가요?</span>
             <span className="seg3" role="group" aria-label="학년도">
-              <button type="button" aria-pressed={year === base + 1} onClick={() => setYear(base + 1)}>
+              <button type="button" aria-pressed={!mustPickYear && year === base + 1} onClick={() => pickYear(base + 1)}>
                 네, {base + 1}학년도
               </button>
-              <button type="button" aria-pressed={year === base} onClick={() => setYear(base)}>
+              <button type="button" aria-pressed={!mustPickYear && year === base} onClick={() => pickYear(base)}>
                 아니요, {base}학년도
               </button>
             </span>
